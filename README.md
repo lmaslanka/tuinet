@@ -34,7 +34,7 @@ Zero allocations per frame · one `write` per frame · Native AOT
   - Text in any script without combining marks (Cyrillic, Greek, Hebrew, Arabic, CJK…) is written as fast as ASCII, from a generated table; only grapheme clusters are segmented.
 - **Zero allocations.** Steady-state rendering and input polling allocate nothing. Tests enforce this, so there are no GC pauses between a key press and the frame it produces.
 - **Batteries included.**
-  - Widgets: blocks, paragraphs, virtualized lists, tables and trees, scrollbars, text inputs, multi-line text areas, dropdowns, checkboxes, buttons, progress bars, spinners, key hints and a status bar.
+  - Widgets: blocks, paragraphs, virtualized lists, tables and trees, scrollbars, text inputs, multi-line text areas, dropdowns, checkboxes, buttons, progress bars, spinners, toasts, key hints and a status bar.
   - A constraint layout.
   - Truecolor with automatic fallback to 256 or 16 colors.
   - Inline mode: a live band under the shell prompt (progress, spinners, prompts) with logs printed above
@@ -495,6 +495,61 @@ switch (focus.Current)
 Alt+B/F/D and Delete. It also does masking (`mask: '•'` for passwords) and paste (`Insert(string)`).
 For a complete form with validation, see [`EditDialog.cs`](https://github.com/lmaslanka/tuinet/blob/main/samples/Tuinet.Samples.Showcase/EditDialog.cs).
 
+#### Radio groups
+
+`RadioGroup` is for one choice out of a few, all visible: priority, environment, yes/no/ask. Use a `Dropdown`
+when the list is long. The options go one per row, or on one row with `Direction.Horizontal`.
+
+```csharp
+string[] environments = ["dev", "staging", "prod"];
+var environment = new RadioState(selected: 0);               // state, kept across frames
+
+var group = new RadioGroup(environments) { Direction = Direction.Horizontal, Focused = focused };
+frame.Render(group, envArea, ref environment);               // "(•) dev  ( ) staging  ( ) prod"
+
+// input
+if (ev.Kind == EventKind.Mouse && group.HandleMouse(ev.Mouse, ref environment)) return;   // a click picks
+if (ev.Kind == EventKind.Key && focused && environment.Handle(ev.Key, environments.Length)) return;   // else: focus.Move
+```
+
+The arrow keys along the group change the selection directly, as native radio buttons do, and so do Home/End and
+the digits 1–9. Arrows don't wrap: past either end `Handle` returns false, so the key can move focus on.
+A horizontal group too narrow for every option leaves out the trailing ones whole, and `OptionAt` agrees with
+what was drawn. The style properties match `Checkbox` (`SelectedStyle` and `UnselectedStyle` for the symbols,
+`FocusedStyle` for the selected option), and `SelectedSymbol`/`UnselectedSymbol` replace `(•)` and `( )`.
+The showcase's edit dialog picks the priority this way and the kind with a dropdown.
+
+#### Sliders and number inputs
+
+`Slider` drags an int along a range: a percentage, a limit, a volume. `NumberInput` is a text field that only takes
+an int. Both keep their value in state you own, with a minimum, a maximum and a step.
+
+```csharp
+var progress = new SliderState(40, min: 0, max: 100, step: 5);     // state, kept across frames
+var estimate = new NumberInputState(8, min: 0, max: 999);
+
+frame.Render(new Slider { Focused = focus.Is(6), ShowValue = true, Suffix = "%" }, progressArea, ref progress);
+frame.Render(new NumberInput { Focused = focus.Is(7), InvalidStyle = new Style(Color.Red, default) }, estimateArea, ref estimate);
+
+// input
+if (ev.Kind == EventKind.Mouse && (progress.HandleMouse(ev.Mouse) || estimate.HandleMouse(ev.Mouse))) return;
+if (ev.Kind == EventKind.Key && focus.Is(6) && progress.Handle(ev.Key)) return;   // ←/→, PageUp/PageDown, Home/End
+if (ev.Kind == EventKind.Key && focus.Is(7) && estimate.Handle(ev.Key)) return;   // digits, ↑/↓ steps, editing keys
+if (ev.Kind == EventKind.Paste && focus.Is(7)) estimate.Insert(ev.Paste);         // all digits, or nothing
+// when focus leaves the estimate: estimate.Commit();
+```
+
+The slider draws the fill up to a one-cell thumb, then the track. `ShowValue` puts the value on the right in a column
+wide enough for both ends of the range, so the track doesn't jump as the value changes. A click sets the value by
+position (the first cell is the minimum, the last the maximum, rounded to `Step`), a drag follows the pointer until
+release (past the ends too), and the wheel steps. ↑/↓ are left for your focus ring.
+
+The number input is a `TextInputState` underneath, so selection, undo and the editing keys work as in a text box.
+It refuses anything that wouldn't leave a number's text (letters, a second '-', a '-' when `Min` isn't negative),
+and a paste goes in whole or not at all. Text that is empty or out of range stays editable: `IsValid` is false, the
+text shows `InvalidStyle`, and `Value` keeps the last valid number. `Commit()` puts that number back. Typing parses
+the text in place, so it allocates nothing. The showcase's edit dialog has a progress slider and an estimate in hours.
+
 #### Multi-line text
 
 `TextArea` edits multi-line text: descriptions, commit messages, notes. Long lines wrap at word boundaries
@@ -614,6 +669,42 @@ in the room before it, then `Center` (centered on the row if it fits there, othe
 doesn't fit is cut with an ellipsis, wide glyphs included, and neighbors keep a blank column apart. Both widgets
 measure with `TextWidth` and allocate nothing.
 
+### Toasts
+
+```csharp
+var toasts = new Toasts();                                   // once, in your state: 4 at a time, then the oldest goes
+
+// IApp
+public bool Handle(Event ev, long nowMs)
+{
+    toasts.Update(nowMs);                                    // drops the expired ones
+    if (ev.Kind == EventKind.Mouse && toasts.HandleMouse(ev.Mouse)) return true;   // a click dismisses one
+    …
+    toasts.Show("saved", ToastKind.Success, nowMs);          // 3 s by default
+    toasts.Show("upload failed", ToastKind.Error, nowMs, Timeout.Infinite);   // stays until clicked
+}
+
+public long NextDueMs(long nowMs) => toasts.DueMs;           // Run wakes when the next one expires
+
+public void Render(CellBuffer frame, long nowMs)
+{
+    …                                                        // the UI and any dialogs first
+    frame.Render(new ToastStack(toasts)
+    {
+        Style = new Style(Color.Default, Color.Hex(0x111722)),
+        SuccessStyle = new Style(Color.Green, default),      // border and icon per kind
+        ErrorStyle = new Style(Color.Red, default),
+    }, frame.Area);
+}
+```
+
+`Toasts` is a fixed-size queue you create once; `Show` keeps a reference to your string and never allocates. Expiry
+works like an `Alarm`, with no timer or thread: `Update` in `Handle`, and `DueMs` from `NextDueMs` (with
+`Math.Min` if you have other alarms). `ToastStack` draws them in a `Corner` (bottom right by default), the newest
+nearest it, each in a bordered box no wider than `MaxWidth` (40) with an icon (`i` `✓` `!` `✗`) and the message
+wrapped to three rows. A stack taller than the area leaves out the oldest. It records where each toast went, so
+`HandleMouse` can dismiss the one clicked and report the click as used.
+
 ### Menus and the command palette
 
 ```csharp
@@ -668,7 +759,8 @@ Base animation on elapsed time, not frame count, so it runs at the same speed wh
 rate. With `Terminal.Run`, return `animating` from `IApp.IsAnimating` instead of choosing the timeout.
 
 For something that happens once, later (hide a "saved" message after 3 seconds, run a search once typing
-pauses), keep an `Alarm` in your state. It's a plain value: no timer thread, no callback.
+pauses), keep an `Alarm` in your state. It's a plain value: no timer thread, no callback. For messages
+that hide themselves, [`Toasts`](#toasts) does this for you.
 
 ```csharp
 flash = "saved";
@@ -724,8 +816,13 @@ _ = Task.Run(() => term.Post(new Loaded(LoadItems())));   // any thread; wakes P
 if (ev.Message is Loaded loaded)
 {
     items = loaded.Items;
+    toasts.Show($"loaded {items.Length} items", ToastKind.Success, nowMs);   // see Toasts
 }
 ```
+
+A `Toasts` queue is the usual place for background results: `Show` it from `Handle` (it isn't thread-safe), and
+the loop wakes again when the toast should go. The showcase's progress dialog runs a job on a pool thread that
+posts its result, and shows a success toast, or an error that stays until clicked.
 
 ### Keys, mouse and paste
 
@@ -758,7 +855,12 @@ checkboxes), keep the `Rect` you rendered into and test it with `ev.Mouse.IsClic
 | `DropdownState.HandleMouse(ev, count)` | Click opens; click an item to pick it; wheel scrolls the list; click elsewhere cancels |
 | `tabs.HandleMouse(ev, ref state)` | Click selects a tab; click on `‹` `›` or the wheel scrolls the bar |
 | `tabs.TabAt(x, y, state)` | Tab drawn at a cell, or -1 |
+| `group.HandleMouse(ev, ref state)` | Click on a radio option's symbol or label selects it |
+| `group.OptionAt(x, y, state)` | Radio option drawn at a cell, or -1 (the gaps between options too) |
+| `SliderState.HandleMouse(ev)` | Click sets the value by position, a drag follows the pointer until release, the wheel steps |
+| `NumberInputState.HandleMouse(ev)` | Click places the caret (left of the digits: the start), drag selects, the wheel steps |
 | `hints.HintAt(x, y, area)` | Key hint drawn at a cell when rendered into `area`, or -1 (separators too) |
+| `toasts.HandleMouse(ev)` | A click on a toast dismisses it (and is used, so it goes no further) |
 | `popup.Frame(area)` | The box without its shadow, for click-outside tests |
 | `TextInputState.HandleMouse(ev)` | Click puts the caret on the clicked character (wide glyphs and clusters included); Shift+click or drag selects |
 | `TextAreaState.HandleMouse(ev)` | The same on wrapped rows, plus the wheel scrolls and a drag past the edge scrolls |
@@ -997,9 +1099,13 @@ public void Key_in_frame_out()
 | `Tabs` | `TabsState` | One-row tab bar, dividers, scrolls with `‹` `›` when the titles don't fit, fits in a block border; click and wheel |
 | `KeyHints` | | A row of key hints that drops whole hints by priority when narrow, never cutting one; `HintAt` for clicks |
 | `StatusBar` | | One row with left, center and right styled segments: right first, the rest cut with an ellipsis |
+| `ToastStack` | `Toasts` | Messages that expire, stacked in a corner: info/success/warning/error styles, wrapping, sticky errors; click to dismiss |
 | `Popup` | | Shadow + fill + `Block` over existing content; `Outer` sizes it from its content, `Rect.PlaceNear` places it by an anchor |
 | `Menu` | `MenuState` | Popup action list: mnemonics, right-aligned shortcuts, separators joined to the border, disabled items; keys, click and hover |
 | `Checkbox` | your `bool` | One-row symbol + label, or a large `Boxed` square |
+| `RadioGroup` | `RadioState` | One of a few options, all visible, vertical or on one row; arrows pick without wrapping, digits, click |
+| `Slider` | `SliderState` | An int along a range: fill, thumb, optional value and suffix; keys step, click and drag set it |
+| `NumberInput` | `NumberInputState` | An int in a text box: digits only, ↑/↓ steps, invalid text flagged until `Commit` |
 | `Button` | | Padded label with idle and focused styles |
 | `ProgressBar` | | Eighth-block precision, custom fill/empty glyphs (segmented meters) |
 | `Sparkline` | | Values over time in eighth-block columns, several rows tall, newest on the right; draws a ring buffer's two halves without a copy |
@@ -1071,7 +1177,7 @@ Tests guard these properties too:
 
 | Test | Guards |
 |---|---|
-| `AllocationTests` | 1,000 frames with widgets, charts, key hints and a status bar, 1,000 text area frames with caret keys, 1,000 open-menu frames with keys and pointer moves, fuzzy scoring, and 10,000 key polls allocate 0 bytes |
+| `AllocationTests` | 1,000 frames with widgets, charts, key hints and a status bar, 1,000 text area frames with caret keys, 1,000 open-menu frames with keys and pointer moves, 1,000 toast frames with shows, expiries and clicks, fuzzy scoring, and 10,000 key polls allocate 0 bytes |
 | `RendererFuzzTests` | Random frames, replayed through a VT emulator, must reproduce the buffer exactly: every glyph, color and attribute, plus the cursor |
 | `TerminalTests` | Exact bytes for a one-cell change; control characters in text never reach the terminal |
 
@@ -1157,7 +1263,7 @@ For a pre-release, tag `vx.y.z-rc.1` and skip steps 2 and 3. Its notes come from
 
 ```
 src/Tuinet/                      the library
-  Widgets/                       Block, Popup, Menu, Tabs, KeyHints, StatusBar, Paragraph, ListView, Table, TreeView, Scrollbar, TextInput, TextArea, Dropdown, Checkbox, Button, ProgressBar, Sparkline, BarChart
+  Widgets/                       Block, Popup, Menu, Tabs, KeyHints, StatusBar, Toasts, Paragraph, ListView, Table, TreeView, Scrollbar, TextInput, TextArea, Dropdown, Checkbox, Button, ProgressBar, Sparkline, BarChart
   Internal/                      renderer, VT parser, width tables, crash guard
   Platform/                      Unix and Windows backends
   Testing/                       TestTty

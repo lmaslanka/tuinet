@@ -19,8 +19,9 @@ public sealed class ShowcaseApp : IApp
     private readonly Bar[] _priorityBars = new Bar[Item.Priorities.Length];
     private EditDialog? _edit;
     private ProgressDialog? _progress;
-    private string _flash = "";
-    private Alarm _flashAlarm;
+    private readonly Toasts _toasts = new();
+    private ProgressDialog? _job;   // the dialog whose job's result is awaited, kept after it closes
+    private int _jobsDone;
     private string? _copy;
     private int _sortColumn;
     private bool _sortDescending;
@@ -141,34 +142,29 @@ public sealed class ShowcaseApp : IApp
     /// <summary>The loop redraws on a timer only while something animates; otherwise it sleeps until input.</summary>
     public bool IsAnimating(long nowMs) => _progress?.IsAnimating(nowMs) == true;
 
-    /// <summary>A message under the details panel ("copied · …", "saved · …") hides itself after this long.</summary>
-    public const int FlashMs = 3000;
+    /// <summary>Messages ("saved · …", "copied · …", how the progress job went), stacked over the bottom-right corner.</summary>
+    public Toasts Toasts => _toasts;
 
-    /// <summary>When the message hides: the loop wakes then with a tick, even when idle.</summary>
-    public long NextDueMs => _flashAlarm.DueMs;
+    /// <summary>The progress dialog whose job is running or last ran, if any.</summary>
+    public ProgressDialog? Job => _job;
+
+    /// <summary>
+    /// Sends a message to the loop from any thread (<see cref="Terminal.Post"/>): the progress dialog's job reports how it
+    /// went with it. Null in tests, which post the result themselves.
+    /// </summary>
+    public Action<object>? Post { get; set; }
+
+    /// <summary>When the next toast expires: the loop wakes then with a tick, even when idle.</summary>
+    public long NextDueMs => _toasts.DueMs;
 
     long IApp.NextDueMs(long nowMs) => NextDueMs;
 
     /// <summary>Returns false when the app should exit.</summary>
     public bool Handle(Event ev, long nowMs)
     {
-        if (_flashAlarm.Fire(nowMs))
-        {
-            _flash = "";
-        }
-
-        string flash = _flash;
+        _toasts.Update(nowMs);
         int page = Page;
         bool running = HandleEvent(ev, nowMs);
-        if (_flash.Length == 0)
-        {
-            _flashAlarm.Cancel();
-        }
-        else if (!ReferenceEquals(_flash, flash))
-        {
-            _flashAlarm.Start(nowMs, FlashMs);   // a new message: shown for FlashMs from now
-        }
-
         if (Page == GroupsPage && page != GroupsPage)
         {
             // Opening the Groups tab: show the list's selected item there (opening its group if needed).
@@ -180,6 +176,20 @@ public sealed class ShowcaseApp : IApp
 
     private bool HandleEvent(Event ev, long nowMs)
     {
+        _nowMs = nowMs;
+
+        // Toasts are drawn over everything, dialogs too, so they get the first look at a click.
+        if (ev.Kind == EventKind.Mouse && _toasts.HandleMouse(ev.Mouse))
+        {
+            return true;
+        }
+
+        if (ev.Kind == EventKind.Message && ev.Message is ProgressDialog.JobDone done)
+        {
+            JobDone(done);
+            return true;
+        }
+
         // Ctrl+C quits, unless it copies text selected in the edit dialog.
         if (ev.Kind == EventKind.Key && ev.Key.IsCtrl('c') && _edit?.HasSelection != true)
         {
@@ -192,9 +202,9 @@ public sealed class ShowcaseApp : IApp
             _copy = _edit.TakeCopy() ?? _copy;
             if (result != DialogResult.Open)
             {
-                _flash = result == DialogResult.Saved ? $"saved · {_items[_list.Selected].Name}" : "";
                 if (result == DialogResult.Saved)
                 {
+                    _toasts.Show($"saved · {_items[_list.Selected].Name}", ToastKind.Success, nowMs);
                     _tree.Invalidate();   // the kind or priority may have changed: the item moves to another group
                 }
 
@@ -214,12 +224,10 @@ public sealed class ShowcaseApp : IApp
             return true;
         }
 
-        _nowMs = nowMs;
         if (_palette.IsOpen)
         {
             if (_palette.Handle(ev) is Command command)
             {
-                _flash = "";
                 command.Run(this);
             }
 
@@ -270,26 +278,21 @@ public sealed class ShowcaseApp : IApp
             else if (key.Is(KeyCode.PageUp)) _list.PageUp(count);
             else if (key.Is(KeyCode.Enter) || key.IsChar('e')) EditSelected();
             else if (key.IsChar(' ')) ToggleSelected();
-            else if (key.IsChar('y'))
-            {
-                CopySelected();
-                return true;
-            }
+            else if (key.IsChar('y')) CopySelected();
         }
-        else if (Page == GroupsPage && HandleGroupsKey(key))
+        else if (Page == GroupsPage)
         {
-            return true;
+            HandleGroupsKey(key);
         }
 
-        _flash = "";
         return true;
     }
 
     /// <summary>
     /// The tree takes the moves and folds (arrows, j/k, h/l, space on a group). Enter edits an item or folds a group,
-    /// space toggles an item, y copies its name. Returns true when <see cref="_flash"/> must stay.
+    /// space toggles an item, y copies its name.
     /// </summary>
-    private bool HandleGroupsKey(KeyEvent key)
+    private void HandleGroupsKey(KeyEvent key)
     {
         var source = new ItemTree(_items);
         int node = _tree.SelectedNode;
@@ -315,10 +318,7 @@ public sealed class ShowcaseApp : IApp
         else if (key.IsChar('y') && ItemTree.IsItem(node))
         {
             CopySelected();
-            return true;
         }
-
-        return false;
     }
 
     /// <summary>An item selected in the tree is selected in the list too, so the details panel shows it.</summary>
@@ -352,7 +352,6 @@ public sealed class ShowcaseApp : IApp
         if (result == MenuResult.Activated)
         {
             _menuOpen = false;
-            _flash = "";
             RunMenuItem(_menu.Selected);
         }
         else if (result == MenuResult.Cancelled)
@@ -390,7 +389,7 @@ public sealed class ShowcaseApp : IApp
     internal void CopySelected()
     {
         _copy = _items[_list.Selected].Name;
-        _flash = $"copied · {_copy}";
+        _toasts.Show($"copied · {_copy}", ToastKind.Info, _nowMs);
     }
 
     /// <summary>Sort by <paramref name="column"/>; again reverses, like a header click.</summary>
@@ -398,7 +397,32 @@ public sealed class ShowcaseApp : IApp
 
     internal void ShowPage(int page) => _tabs.Select(page, Pages.Length);
 
-    internal void OpenProgress() => _progress = new ProgressDialog(_nowMs);
+    internal void OpenProgress()
+    {
+        _progress = new ProgressDialog(_nowMs, Post);
+        _job = _progress;
+    }
+
+    /// <summary>
+    /// The progress job ended (posted from its thread): a toast says how. Every second job fails, to show an error
+    /// toast; it stays until clicked. A result from a job that was restarted or replaced since is dropped.
+    /// </summary>
+    private void JobDone(ProgressDialog.JobDone done)
+    {
+        if (done.Dialog != _job || done.Run != done.Dialog.Run)
+        {
+            return;
+        }
+
+        if (++_jobsDone % 2 == 0)
+        {
+            _toasts.Show("pipeline failed · 2 tests are red in the worker. Press p to run it again.", ToastKind.Error, _nowMs, Timeout.Infinite);
+        }
+        else
+        {
+            _toasts.Show("pipeline done · all 6 tasks passed", ToastKind.Success, _nowMs);
+        }
+    }
 
     internal void Quit() => _quit = true;
 
@@ -480,7 +504,6 @@ public sealed class ShowcaseApp : IApp
             return;
         }
 
-        _flash = "";
         if (_list.Selected == _lastClickRow && nowMs - _lastClickMs <= DoubleClickMs)
         {
             _edit = new EditDialog(_items[_list.Selected]);
@@ -501,7 +524,6 @@ public sealed class ShowcaseApp : IApp
             return;
         }
 
-        _flash = "";
         FollowTree();
         int node = _tree.SelectedNode;
         if (ItemTree.IsItem(node) && node == _lastClickNode && nowMs - _lastClickMs <= DoubleClickMs)
@@ -562,6 +584,17 @@ public sealed class ShowcaseApp : IApp
         _palette.Render(buffer);
         _edit?.Render(buffer);
         _progress?.Render(buffer, nowMs);
+
+        // Last, over the dialogs too: the corner above the key hints.
+        buffer.Render(new ToastStack(_toasts)
+        {
+            Style = Theme.Dialog,
+            InfoStyle = Theme.Accent(Theme.Blue),
+            SuccessStyle = Theme.Accent(Theme.Green),
+            WarningStyle = Theme.Accent(Theme.Amber),
+            ErrorStyle = Theme.Accent(Theme.Coral),
+            ShadowStyle = Theme.Shadow,
+        }, new Rect(area.X, area.Y, area.Width, area.Height - 1));
     }
 
     private void RenderMenu(CellBuffer buffer)
@@ -820,23 +853,34 @@ public sealed class ShowcaseApp : IApp
         y = Field(buffer, area, y, "1 · OWNER", Theme.Amber, item.Owner, Theme.Body);
         y = Field(buffer, area, y, "2 · KIND", Theme.Blue, Item.Kinds[item.Kind], Theme.Accent(Theme.KindColor(item.Kind)));
         y = Field(buffer, area, y, "3 · PRIORITY", Theme.Violet, Item.Priorities[item.Priority], Theme.Accent(Theme.PriorityColor(item.Priority)));
+        y = Progress(buffer, area, y, item);
 
-        buffer.SetString(area.X, y++, "4 · FLAGS", Theme.Heading(Theme.Coral), area.Width);
+        buffer.SetString(area.X, y++, "5 · FLAGS", Theme.Heading(Theme.Coral), area.Width);
         int x = Flag(buffer, area.X, y, area.Right, "enabled", item.Enabled);
         Flag(buffer, x + 2, y, area.Right, "notify", item.Notify);
-        y += 2;
-
-        if (_flash.Length > 0 && y < area.Bottom)
-        {
-            buffer.SetString(area.X, y, "✓ ", Theme.Heading(Theme.Green), area.Width);
-            buffer.SetString(area.X + 2, y, _flash, Theme.Accent(Theme.Green), area.Width - 2, Overflow.Ellipsis);
-        }
     }
 
     private static int Field(CellBuffer buffer, Rect area, int y, ReadOnlySpan<char> label, Color color, ReadOnlySpan<char> value, Style valueStyle)
     {
         buffer.SetString(area.X, y, label, Theme.Heading(color), area.Width);
         buffer.SetString(area.X, y + 1, value.IsEmpty ? "—" : value, valueStyle, area.Width, Overflow.Ellipsis);
+        return y + 3;
+    }
+
+    /// <summary>"4 · PROGRESS", then a bar, "40 %" and the estimate: "▇▇▇▇░░░░░  40 %  ·  12 h".</summary>
+    private static int Progress(CellBuffer buffer, Rect area, int y, Item item)
+    {
+        buffer.SetString(area.X, y, "4 · PROGRESS", Theme.Heading(Theme.Green), area.Width);
+        Span<char> text = stackalloc char[32];
+        int length = new SpanText(text).Append(item.Progress, "D").Append(" %  ·  ").Append(item.Estimate, "D").Append(" h").Text.Length;
+        int bar = Math.Clamp(area.Width - length - 2, 0, 16);
+        buffer.Render(new ProgressBar(item.Progress / 100.0)
+        {
+            FilledStyle = Theme.Accent(Theme.Green),
+            EmptyStyle = Theme.Faded,
+        }, new Rect(area.X, y + 1, bar, 1));
+        int x = bar > 0 ? area.X + bar + 2 : area.X;
+        buffer.SetString(x, y + 1, text[..length], Theme.Body, area.Right - x, Overflow.Ellipsis);
         return y + 3;
     }
 

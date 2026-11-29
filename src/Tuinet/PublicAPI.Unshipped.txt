@@ -1,26 +1,26 @@
 #nullable enable
-~override Tuinet.Widgets.KeyHint.Equals(object obj) -> bool
-override Tuinet.Widgets.KeyHint.GetHashCode() -> int
-~override Tuinet.Widgets.KeyHint.ToString() -> string
-static Tuinet.Widgets.KeyHint.operator !=(Tuinet.Widgets.KeyHint left, Tuinet.Widgets.KeyHint right) -> bool
-static Tuinet.Widgets.KeyHint.operator ==(Tuinet.Widgets.KeyHint left, Tuinet.Widgets.KeyHint right) -> bool
+Tuinet.Widgets.Corner
+Tuinet.Widgets.Corner.BottomLeft = 2 -> Tuinet.Widgets.Corner
+Tuinet.Widgets.Corner.BottomRight = 3 -> Tuinet.Widgets.Corner
+Tuinet.Widgets.Corner.TopLeft = 0 -> Tuinet.Widgets.Corner
+Tuinet.Widgets.Corner.TopRight = 1 -> Tuinet.Widgets.Corner
 Tuinet.Widgets.KeyHint
 Tuinet.Widgets.KeyHint.Action.get -> string!
 Tuinet.Widgets.KeyHint.Action.init -> void
 Tuinet.Widgets.KeyHint.Deconstruct(out string! Key, out string! Action, out int Priority) -> void
 Tuinet.Widgets.KeyHint.Equals(Tuinet.Widgets.KeyHint other) -> bool
 Tuinet.Widgets.KeyHint.Key.get -> string!
-Tuinet.Widgets.KeyHint.KeyHint(string! Key, string! Action, int Priority = 0) -> void
-Tuinet.Widgets.KeyHint.KeyHint() -> void
 Tuinet.Widgets.KeyHint.Key.init -> void
+Tuinet.Widgets.KeyHint.KeyHint() -> void
+Tuinet.Widgets.KeyHint.KeyHint(string! Key, string! Action, int Priority = 0) -> void
 Tuinet.Widgets.KeyHint.Priority.get -> int
 Tuinet.Widgets.KeyHint.Priority.init -> void
 Tuinet.Widgets.KeyHints
 Tuinet.Widgets.KeyHints.ActionStyle.get -> Tuinet.Style
 Tuinet.Widgets.KeyHints.ActionStyle.init -> void
 Tuinet.Widgets.KeyHints.HintAt(int x, int y, Tuinet.Rect area) -> int
-Tuinet.Widgets.KeyHints.KeyHints(System.ReadOnlySpan<Tuinet.Widgets.KeyHint> hints) -> void
 Tuinet.Widgets.KeyHints.KeyHints() -> void
+Tuinet.Widgets.KeyHints.KeyHints(System.ReadOnlySpan<Tuinet.Widgets.KeyHint> hints) -> void
 Tuinet.Widgets.KeyHints.KeyStyle.get -> Tuinet.Style
 Tuinet.Widgets.KeyHints.KeyStyle.init -> void
 Tuinet.Widgets.KeyHints.Measure(int width) -> int
@@ -30,6 +30,105 @@ Tuinet.Widgets.KeyHints.Separator.init -> void
 Tuinet.Widgets.KeyHints.SeparatorStyle.get -> Tuinet.Style
 Tuinet.Widgets.KeyHints.SeparatorStyle.init -> void
 Tuinet.Widgets.KeyHints.Width.get -> int
+Tuinet.Widgets.NumberInput
+Tuinet.Widgets.NumberInput.Alignment.get -> Tuinet.Widgets.Alignment
+Tuinet.Widgets.NumberInput.Alignment.init -> void
+Tuinet.Widgets.NumberInput.Focused.get -> bool
+Tuinet.Widgets.NumberInput.Focused.init -> void
+Tuinet.Widgets.NumberInput.FocusedStyle.get -> Tuinet.Style
+Tuinet.Widgets.NumberInput.FocusedStyle.init -> void
+Tuinet.Widgets.NumberInput.InvalidStyle.get -> Tuinet.Style
+Tuinet.Widgets.NumberInput.InvalidStyle.init -> void
+Tuinet.Widgets.NumberInput.NumberInput() -> void
+Tuinet.Widgets.NumberInput.Render(Tuinet.Rect area, Tuinet.CellBuffer! buffer, ref Tuinet.Widgets.NumberInputState! state) -> void
+Tuinet.Widgets.NumberInput.SelectionStyle.get -> Tuinet.Style
+Tuinet.Widgets.NumberInput.SelectionStyle.init -> void
+Tuinet.Widgets.NumberInput.Style.get -> Tuinet.Style
+Tuinet.Widgets.NumberInput.Style.init -> void
+Tuinet.Widgets.NumberInputState
+Tuinet.Widgets.NumberInputState.Area.get -> Tuinet.Rect
+Tuinet.Widgets.NumberInputState.Commit() -> void
+Tuinet.Widgets.NumberInputState.Handle(Tuinet.KeyEvent key) -> bool
+Tuinet.Widgets.NumberInputState.HandleMouse(Tuinet.MouseEvent ev) -> bool
+Tuinet.Widgets.NumberInputState.Insert(System.ReadOnlySpan<char> text) -> bool
+Tuinet.Widgets.NumberInputState.IsValid.get -> bool
+Tuinet.Widgets.NumberInputState.Max.get -> int
+Tuinet.Widgets.NumberInputState.Min.get -> int
+Tuinet.Widgets.NumberInputState.NumberInputState(int value, int min = -2147483648, int max = 2147483647, int step = 1) -> void
+Tuinet.Widgets.NumberInputState.Step.get -> int
+Tuinet.Widgets.NumberInputState.Text.get -> string!
+Tuinet.Widgets.NumberInputState.Value.get -> int
+Tuinet.Widgets.NumberInputState.Value.set -> void
+Tuinet.Widgets.RadioGroup
+Tuinet.Widgets.RadioGroup.Direction.get -> Tuinet.Direction
+Tuinet.Widgets.RadioGroup.Direction.init -> void
+Tuinet.Widgets.RadioGroup.Focused.get -> bool
+Tuinet.Widgets.RadioGroup.Focused.init -> void
+Tuinet.Widgets.RadioGroup.FocusedStyle.get -> Tuinet.Style
+Tuinet.Widgets.RadioGroup.FocusedStyle.init -> void
+Tuinet.Widgets.RadioGroup.HandleMouse(Tuinet.MouseEvent ev, ref Tuinet.Widgets.RadioState state) -> bool
+Tuinet.Widgets.RadioGroup.OptionAt(int x, int y, in Tuinet.Widgets.RadioState state) -> int
+Tuinet.Widgets.RadioGroup.RadioGroup() -> void
+Tuinet.Widgets.RadioGroup.RadioGroup(System.ReadOnlySpan<string!> options) -> void
+Tuinet.Widgets.RadioGroup.Render(Tuinet.Rect area, Tuinet.CellBuffer! buffer, ref Tuinet.Widgets.RadioState state) -> void
+Tuinet.Widgets.RadioGroup.SelectedStyle.get -> Tuinet.Style
+Tuinet.Widgets.RadioGroup.SelectedStyle.init -> void
+Tuinet.Widgets.RadioGroup.SelectedSymbol.get -> System.ReadOnlySpan<char>
+Tuinet.Widgets.RadioGroup.SelectedSymbol.init -> void
+Tuinet.Widgets.RadioGroup.Spacing.get -> int
+Tuinet.Widgets.RadioGroup.Spacing.init -> void
+Tuinet.Widgets.RadioGroup.Style.get -> Tuinet.Style
+Tuinet.Widgets.RadioGroup.Style.init -> void
+Tuinet.Widgets.RadioGroup.UnselectedStyle.get -> Tuinet.Style
+Tuinet.Widgets.RadioGroup.UnselectedStyle.init -> void
+Tuinet.Widgets.RadioGroup.UnselectedSymbol.get -> System.ReadOnlySpan<char>
+Tuinet.Widgets.RadioGroup.UnselectedSymbol.init -> void
+Tuinet.Widgets.RadioGroup.Width.get -> int
+Tuinet.Widgets.RadioState
+Tuinet.Widgets.RadioState.Area.get -> Tuinet.Rect
+Tuinet.Widgets.RadioState.Handle(Tuinet.KeyEvent key, int count) -> bool
+Tuinet.Widgets.RadioState.RadioState() -> void
+Tuinet.Widgets.RadioState.RadioState(int selected = 0) -> void
+Tuinet.Widgets.RadioState.Selected.get -> int
+Tuinet.Widgets.RadioState.Selected.set -> void
+Tuinet.Widgets.Slider
+Tuinet.Widgets.Slider.FillStyle.get -> Tuinet.Style
+Tuinet.Widgets.Slider.FillStyle.init -> void
+Tuinet.Widgets.Slider.FillSymbol.get -> System.ReadOnlySpan<char>
+Tuinet.Widgets.Slider.FillSymbol.init -> void
+Tuinet.Widgets.Slider.Focused.get -> bool
+Tuinet.Widgets.Slider.Focused.init -> void
+Tuinet.Widgets.Slider.FocusedStyle.get -> Tuinet.Style
+Tuinet.Widgets.Slider.FocusedStyle.init -> void
+Tuinet.Widgets.Slider.Render(Tuinet.Rect area, Tuinet.CellBuffer! buffer, ref Tuinet.Widgets.SliderState state) -> void
+Tuinet.Widgets.Slider.ShowValue.get -> bool
+Tuinet.Widgets.Slider.ShowValue.init -> void
+Tuinet.Widgets.Slider.Slider() -> void
+Tuinet.Widgets.Slider.Suffix.get -> System.ReadOnlySpan<char>
+Tuinet.Widgets.Slider.Suffix.init -> void
+Tuinet.Widgets.Slider.ThumbStyle.get -> Tuinet.Style
+Tuinet.Widgets.Slider.ThumbStyle.init -> void
+Tuinet.Widgets.Slider.ThumbSymbol.get -> System.ReadOnlySpan<char>
+Tuinet.Widgets.Slider.ThumbSymbol.init -> void
+Tuinet.Widgets.Slider.TrackStyle.get -> Tuinet.Style
+Tuinet.Widgets.Slider.TrackStyle.init -> void
+Tuinet.Widgets.Slider.TrackSymbol.get -> System.ReadOnlySpan<char>
+Tuinet.Widgets.Slider.TrackSymbol.init -> void
+Tuinet.Widgets.Slider.ValueStyle.get -> Tuinet.Style
+Tuinet.Widgets.Slider.ValueStyle.init -> void
+Tuinet.Widgets.SliderState
+Tuinet.Widgets.SliderState.Area.get -> Tuinet.Rect
+Tuinet.Widgets.SliderState.Handle(Tuinet.KeyEvent key) -> bool
+Tuinet.Widgets.SliderState.HandleMouse(Tuinet.MouseEvent ev) -> bool
+Tuinet.Widgets.SliderState.LargeStep.get -> int
+Tuinet.Widgets.SliderState.LargeStep.init -> void
+Tuinet.Widgets.SliderState.Max.get -> int
+Tuinet.Widgets.SliderState.Min.get -> int
+Tuinet.Widgets.SliderState.SliderState() -> void
+Tuinet.Widgets.SliderState.SliderState(int value, int min, int max, int step = 1) -> void
+Tuinet.Widgets.SliderState.Step.get -> int
+Tuinet.Widgets.SliderState.Value.get -> int
+Tuinet.Widgets.SliderState.Value.set -> void
 Tuinet.Widgets.StatusBar
 Tuinet.Widgets.StatusBar.Center.get -> Tuinet.StyledText
 Tuinet.Widgets.StatusBar.Center.init -> void
@@ -41,3 +140,65 @@ Tuinet.Widgets.StatusBar.Right.init -> void
 Tuinet.Widgets.StatusBar.StatusBar() -> void
 Tuinet.Widgets.StatusBar.Style.get -> Tuinet.Style
 Tuinet.Widgets.StatusBar.Style.init -> void
+Tuinet.Widgets.Toast
+Tuinet.Widgets.Toast.Deconstruct(out string! Message, out Tuinet.Widgets.ToastKind Kind, out long DueMs) -> void
+Tuinet.Widgets.Toast.DueMs.get -> long
+Tuinet.Widgets.Toast.DueMs.init -> void
+Tuinet.Widgets.Toast.Equals(Tuinet.Widgets.Toast other) -> bool
+Tuinet.Widgets.Toast.Kind.get -> Tuinet.Widgets.ToastKind
+Tuinet.Widgets.Toast.Kind.init -> void
+Tuinet.Widgets.Toast.Message.get -> string!
+Tuinet.Widgets.Toast.Message.init -> void
+Tuinet.Widgets.Toast.Toast() -> void
+Tuinet.Widgets.Toast.Toast(string! Message, Tuinet.Widgets.ToastKind Kind, long DueMs) -> void
+Tuinet.Widgets.ToastKind
+Tuinet.Widgets.ToastKind.Error = 3 -> Tuinet.Widgets.ToastKind
+Tuinet.Widgets.ToastKind.Info = 0 -> Tuinet.Widgets.ToastKind
+Tuinet.Widgets.ToastKind.Success = 1 -> Tuinet.Widgets.ToastKind
+Tuinet.Widgets.ToastKind.Warning = 2 -> Tuinet.Widgets.ToastKind
+Tuinet.Widgets.ToastStack
+Tuinet.Widgets.ToastStack.Corner.get -> Tuinet.Widgets.Corner
+Tuinet.Widgets.ToastStack.Corner.init -> void
+Tuinet.Widgets.ToastStack.ErrorStyle.get -> Tuinet.Style
+Tuinet.Widgets.ToastStack.ErrorStyle.init -> void
+Tuinet.Widgets.ToastStack.InfoStyle.get -> Tuinet.Style
+Tuinet.Widgets.ToastStack.InfoStyle.init -> void
+Tuinet.Widgets.ToastStack.MaxWidth.get -> int
+Tuinet.Widgets.ToastStack.MaxWidth.init -> void
+Tuinet.Widgets.ToastStack.Render(Tuinet.Rect area, Tuinet.CellBuffer! buffer) -> void
+Tuinet.Widgets.ToastStack.Shadow.get -> bool
+Tuinet.Widgets.ToastStack.Shadow.init -> void
+Tuinet.Widgets.ToastStack.ShadowStyle.get -> Tuinet.Style
+Tuinet.Widgets.ToastStack.ShadowStyle.init -> void
+Tuinet.Widgets.ToastStack.Style.get -> Tuinet.Style
+Tuinet.Widgets.ToastStack.Style.init -> void
+Tuinet.Widgets.ToastStack.SuccessStyle.get -> Tuinet.Style
+Tuinet.Widgets.ToastStack.SuccessStyle.init -> void
+Tuinet.Widgets.ToastStack.ToastStack() -> void
+Tuinet.Widgets.ToastStack.ToastStack(Tuinet.Widgets.Toasts! toasts) -> void
+Tuinet.Widgets.ToastStack.WarningStyle.get -> Tuinet.Style
+Tuinet.Widgets.ToastStack.WarningStyle.init -> void
+Tuinet.Widgets.Toasts
+Tuinet.Widgets.Toasts.AreaOf(int index) -> Tuinet.Rect
+Tuinet.Widgets.Toasts.Capacity.get -> int
+Tuinet.Widgets.Toasts.Clear() -> void
+Tuinet.Widgets.Toasts.Count.get -> int
+Tuinet.Widgets.Toasts.Dismiss(int index) -> void
+Tuinet.Widgets.Toasts.DueMs.get -> long
+Tuinet.Widgets.Toasts.HandleMouse(Tuinet.MouseEvent ev) -> bool
+Tuinet.Widgets.Toasts.Show(string! message, Tuinet.Widgets.ToastKind kind, long nowMs, int durationMs = 3000) -> void
+Tuinet.Widgets.Toasts.Toasts(int capacity = 4) -> void
+Tuinet.Widgets.Toasts.Update(long nowMs) -> bool
+Tuinet.Widgets.Toasts.this[int index].get -> Tuinet.Widgets.Toast
+const Tuinet.Widgets.ToastStack.MaxLines = 3 -> int
+const Tuinet.Widgets.Toasts.DefaultDurationMs = 3000 -> int
+override Tuinet.Widgets.KeyHint.GetHashCode() -> int
+override Tuinet.Widgets.Toast.GetHashCode() -> int
+static Tuinet.Widgets.KeyHint.operator !=(Tuinet.Widgets.KeyHint left, Tuinet.Widgets.KeyHint right) -> bool
+static Tuinet.Widgets.KeyHint.operator ==(Tuinet.Widgets.KeyHint left, Tuinet.Widgets.KeyHint right) -> bool
+static Tuinet.Widgets.Toast.operator !=(Tuinet.Widgets.Toast left, Tuinet.Widgets.Toast right) -> bool
+static Tuinet.Widgets.Toast.operator ==(Tuinet.Widgets.Toast left, Tuinet.Widgets.Toast right) -> bool
+~override Tuinet.Widgets.KeyHint.Equals(object obj) -> bool
+~override Tuinet.Widgets.KeyHint.ToString() -> string
+~override Tuinet.Widgets.Toast.Equals(object obj) -> bool
+~override Tuinet.Widgets.Toast.ToString() -> string

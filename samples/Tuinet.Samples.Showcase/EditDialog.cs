@@ -11,7 +11,9 @@ public enum DialogResult
 }
 
 /// <summary>
-/// Edits one <see cref="Item"/>: two text boxes, a multi-line description, two dropdowns, two checkboxes, Save / Close.
+/// Edits one <see cref="Item"/>: two text boxes, a multi-line description, a dropdown for the kind and a radio group for
+/// the priority (a long list and a short one), a slider for the progress, a number input for the estimate, two
+/// checkboxes, Save / Close.
 /// Ctrl+C / Ctrl+X copy or cut the selection in a text field.
 /// </summary>
 public sealed class EditDialog
@@ -21,11 +23,13 @@ public sealed class EditDialog
     public const int Description = 2;
     public const int Kind = 3;
     public const int Priority = 4;
-    public const int Enabled = 5;
-    public const int Notify = 6;
-    public const int Save = 7;
-    public const int Close = 8;
-    private const int FocusCount = 9;
+    public const int Progress = 5;
+    public const int Estimate = 6;
+    public const int Enabled = 7;
+    public const int Notify = 8;
+    public const int Save = 9;
+    public const int Close = 10;
+    private const int FocusCount = 11;
 
     private readonly Item _item;
     private readonly Rect[] _targets = new Rect[FocusCount];   // where each control was last drawn, for clicks
@@ -35,7 +39,9 @@ public sealed class EditDialog
     private TextAreaState _description;
     private string? _copy;
     private DropdownState _kind;
-    private DropdownState _priority;
+    private RadioState _priority;
+    private SliderState _progress;
+    private NumberInputState _estimate;
     private bool _enabled;
     private bool _notify;
     private string _status = "";
@@ -48,7 +54,9 @@ public sealed class EditDialog
         _owner = new TextInputState(item.Owner);
         _description = new TextAreaState(item.Description);
         _kind = new DropdownState(item.Kind);
-        _priority = new DropdownState(item.Priority);
+        _priority = new RadioState(item.Priority);
+        _progress = new SliderState(item.Progress, 0, 100, step: 5);
+        _estimate = new NumberInputState(item.Estimate, min: 0, max: Item.MaxEstimate);
         _enabled = item.Enabled;
         _notify = item.Notify;
     }
@@ -68,6 +76,24 @@ public sealed class EditDialog
 
     public DialogResult Handle(Event ev)
     {
+        bool estimating = _focus.Is(Estimate);
+        DialogResult result = HandleEvent(ev);
+        if (estimating && !_focus.Is(Estimate))
+        {
+            _estimate.Commit();   // leaving the field: back to the last valid number
+        }
+
+        return result;
+    }
+
+    private DialogResult HandleEvent(Event ev)
+    {
+        if (ev.Kind == EventKind.Paste && _focus.Is(Estimate))
+        {
+            _estimate.Insert(ev.Paste);   // all digits, or nothing
+            return DialogResult.Open;
+        }
+
         if (ev.Kind == EventKind.Paste && FocusedText() is { } pasteTarget)
         {
             pasteTarget.Insert(ev.Paste);   // the description keeps line breaks; one-line boxes drop them
@@ -94,12 +120,6 @@ public sealed class EditDialog
         if (_focus.Is(Kind) && _kind.IsOpen)
         {
             _kind.Handle(key, Item.Kinds.Length);
-            return DialogResult.Open;
-        }
-
-        if (_focus.Is(Priority) && _priority.IsOpen)
-        {
-            _priority.Handle(key, Item.Priorities.Length);
             return DialogResult.Open;
         }
 
@@ -154,14 +174,38 @@ public sealed class EditDialog
             return DialogResult.Open;
         }
 
+        // ↑/↓ step the estimate; Enter moves on.
+        if (_focus.Is(Estimate))
+        {
+            if (key.Is(KeyCode.Enter))
+            {
+                Move(1);
+            }
+            else
+            {
+                _estimate.Handle(key);
+            }
+
+            return DialogResult.Open;
+        }
+
+        // ←/→ move the progress by 5 %, PageUp/PageDown by 10, and ↑/↓ move focus.
+        if (_focus.Is(Progress) && _progress.Handle(key))
+        {
+            return DialogResult.Open;
+        }
+
+        // ←/→ pick a priority; past either end they move focus on, like ↑/↓.
+        if (_focus.Is(Priority) && _priority.Handle(key, Item.Priorities.Length))
+        {
+            return DialogResult.Open;
+        }
+
         bool activate = key.Is(KeyCode.Enter) || key.IsChar(' ');
         switch (Focus)
         {
             case Kind:
                 _kind.Handle(key, Item.Kinds.Length);
-                break;
-            case Priority:
-                _priority.Handle(key, Item.Priorities.Length);
                 break;
             case Enabled when activate:
                 _enabled = !_enabled;
@@ -193,15 +237,20 @@ public sealed class EditDialog
     private DialogResult HandleMouse(MouseEvent mouse)
     {
         // An open dropdown sees the mouse first: a click on an item commits it, a click elsewhere cancels.
-        if (_kind.IsOpen && _kind.HandleMouse(mouse, Item.Kinds.Length)
-            || _priority.IsOpen && _priority.HandleMouse(mouse, Item.Priorities.Length))
+        if (_kind.IsOpen && _kind.HandleMouse(mouse, Item.Kinds.Length))
         {
             return DialogResult.Open;
         }
 
-        // Drags select in the field the press landed in; the wheel scrolls the description.
+        // Drags select in the field the press landed in, or move the slider; the wheel scrolls the description and
+        // steps the slider and the estimate under it.
         if (mouse.Kind is MouseKind.Drag or MouseKind.Up || mouse.IsWheel)
         {
+            if (_progress.HandleMouse(mouse) || _estimate.HandleMouse(mouse))
+            {
+                return DialogResult.Open;
+            }
+
             switch (FocusedText())
             {
                 case TextInputState input:
@@ -233,7 +282,13 @@ public sealed class EditDialog
                 _kind.Open();
                 break;
             case Priority:
-                _priority.Open();
+                PriorityGroup().HandleMouse(mouse, ref _priority);
+                break;
+            case Progress:
+                _progress.HandleMouse(mouse);   // sets it there, and a drag follows
+                break;
+            case Estimate:
+                _estimate.HandleMouse(mouse);
                 break;
             case Enabled:
                 _enabled = !_enabled;
@@ -277,27 +332,35 @@ public sealed class EditDialog
         Span<Rect> rows = stackalloc Rect[8];
         Layout.Vertical(inner,
         [
-            Constraint.Length(3), Constraint.Length(3), Constraint.Length(5), Constraint.Length(3),
+            Constraint.Length(3), Constraint.Length(5), Constraint.Length(3), Constraint.Length(3),
             Constraint.Length(1), Constraint.Length(1), Constraint.Length(1), Constraint.Length(1),
         ], rows);
 
-        _targets[Name] = rows[0];
-        _targets[Owner] = rows[1];
-        _targets[Description] = rows[2];
-        RenderText(buffer, rows[0], " name ", ref _name, Name, _nameMissing ? "required" : null);
-        RenderText(buffer, rows[1], " owner ", ref _owner, Owner, null);
-        RenderDescription(buffer, rows[2]);
+        Span<Rect> names = stackalloc Rect[2];
+        Layout.Horizontal(rows[0], [Constraint.Fill(), Constraint.Length(20)], names, spacing: 2);
+        _targets[Name] = names[0];
+        _targets[Owner] = names[1];
+        _targets[Description] = rows[1];
+        RenderText(buffer, names[0], " name ", ref _name, Name, _nameMissing ? "required" : null);
+        RenderText(buffer, names[1], " owner ", ref _owner, Owner, null);
+        RenderDescription(buffer, rows[1]);
 
         Span<Rect> pickers = stackalloc Rect[2];
-        Layout.Horizontal(rows[3], [Constraint.Fill(), Constraint.Fill()], pickers, spacing: 2);
+        Layout.Horizontal(rows[2], [Constraint.Fill(), Constraint.Length(39)], pickers, spacing: 2);   // priority: 35 columns of options
         _targets[Kind] = pickers[0];
         _targets[Priority] = pickers[1];
         Rect kindBox = RenderPickerBox(buffer, pickers[0], " kind ", Kind);
         Rect priorityBox = RenderPickerBox(buffer, pickers[1], " priority ", Priority);
-        Dropdown<Options> kind = Picker(Item.Kinds, kindColors: true);
-        Dropdown<Options> priority = Picker(Item.Priorities, kindColors: false);
+        Dropdown<Options> kind = Picker(Item.Kinds);
         kind.Render(kindBox, buffer, ref _kind);
-        priority.Render(priorityBox, buffer, ref _priority);
+        buffer.Render(PriorityGroup(), priorityBox, ref _priority);
+
+        Span<Rect> amounts = stackalloc Rect[2];
+        Layout.Horizontal(rows[3], [Constraint.Fill(), Constraint.Length(18)], amounts, spacing: 2);
+        _targets[Progress] = amounts[0];
+        _targets[Estimate] = amounts[1];
+        RenderProgress(buffer, amounts[0]);
+        RenderEstimate(buffer, amounts[1]);
 
         Span<Rect> checks = stackalloc Rect[2];
         Layout.Horizontal(rows[5], [Constraint.Fill(), Constraint.Fill()], checks, spacing: 2);
@@ -317,9 +380,8 @@ public sealed class EditDialog
             buffer.SetString(x + 21, rows[7].Y, _status, Theme.Accent(Theme.Coral), rows[7].Right - x - 21, Overflow.Ellipsis);
         }
 
-        // Popups last, so they sit on top of everything else in the dialog.
+        // The popup last, so it sits on top of everything else in the dialog.
         kind.RenderPopup(new Rect(pickers[0].X, pickers[0].Bottom - 1, pickers[0].Width, 1), buffer, ref _kind);
-        priority.RenderPopup(new Rect(pickers[1].X, pickers[1].Bottom - 1, pickers[1].Width, 1), buffer, ref _priority);
     }
 
     private EditableText? FocusedText() => Focus switch
@@ -336,11 +398,7 @@ public sealed class EditDialog
         _focus.Move(delta);
     }
 
-    private void CloseDropdowns()
-    {
-        _kind.Close();
-        _priority.Close();
-    }
+    private void CloseDropdowns() => _kind.Close();
 
     private DialogResult TrySave()
     {
@@ -353,11 +411,20 @@ public sealed class EditDialog
             return DialogResult.Open;
         }
 
+        if (!_estimate.IsValid)
+        {
+            _status = "estimate: 0 to 999 hours";
+            _focus.Current = Estimate;
+            return DialogResult.Open;
+        }
+
         _item.Name = name;
         _item.Owner = _owner.Text.Trim();
         _item.Description = _description.Text.Trim();
         _item.Kind = _kind.Selected;
         _item.Priority = _priority.Selected;
+        _item.Progress = _progress.Value;
+        _item.Estimate = _estimate.Value;
         _item.Enabled = _enabled;
         _item.Notify = _notify;
         return DialogResult.Saved;
@@ -406,6 +473,35 @@ public sealed class EditDialog
         }, outline.Inner(box).Inset(1, 0), ref _description);
     }
 
+    private void RenderProgress(CellBuffer buffer, Rect box)
+    {
+        Rect inner = RenderPickerBox(buffer, box, " progress ", Progress);
+        buffer.Render(new Slider
+        {
+            Focused = _focus.Is(Progress),
+            FillStyle = Theme.Accent(Theme.Green),
+            TrackStyle = Theme.Faded,
+            ThumbStyle = Theme.Strong,
+            FocusedStyle = Theme.Heading(Theme.Blue),
+            ShowValue = true,
+            Suffix = "%",
+            ValueStyle = Theme.Body,
+        }, inner, ref _progress);
+    }
+
+    private void RenderEstimate(CellBuffer buffer, Rect box)
+    {
+        Block outline = Outline(" estimate · h ", Estimate, _estimate.IsValid ? default : " 0–999 ");
+        buffer.Render(outline, box);
+        buffer.Render(new NumberInput
+        {
+            Focused = _focus.Is(Estimate),
+            Style = Theme.Body,
+            InvalidStyle = Theme.Accent(Theme.Coral),
+            SelectionStyle = new Style(Theme.Bg, Theme.Blue),
+        }, outline.Inner(box).Inset(1, 0), ref _estimate);
+    }
+
     private Rect RenderPickerBox(CellBuffer buffer, Rect box, ReadOnlySpan<char> label, int field)
     {
         Block outline = Outline(label, field, default);
@@ -427,7 +523,20 @@ public sealed class EditDialog
             UncheckedStyle = new Style(Theme.Faint, default, Attr.None),
         }, area);
 
-    private static Dropdown<Options> Picker(string[] options, bool kindColors) => new(new Options(options, kindColors))
+    /// <summary>Each priority's dot in its color when chosen; the others an empty circle.</summary>
+    private RadioGroup PriorityGroup() => new(Item.Priorities)
+    {
+        Direction = Direction.Horizontal,
+        Focused = _focus.Is(Priority),
+        Style = Theme.Body,
+        FocusedStyle = Theme.Heading(Theme.Blue),
+        SelectedSymbol = "●",
+        UnselectedSymbol = "○",
+        SelectedStyle = Theme.Accent(Theme.PriorityColor(Math.Max(_priority.Selected, 0))),
+        UnselectedStyle = Theme.Faded,
+    };
+
+    private static Dropdown<Options> Picker(string[] options) => new(new Options(options))
     {
         PopupStyle = new Style(Theme.Text, Theme.Raised),
         PopupBordered = true,
@@ -438,15 +547,14 @@ public sealed class EditDialog
         SelectedStyle = new Style(Theme.Bg, Theme.Blue, Attr.Bold),
     };
 
-    /// <summary>Dropdown options, each with its accent dot.</summary>
-    private readonly struct Options(string[] names, bool kindColors) : IListSource
+    /// <summary>Dropdown options, each with its kind's accent dot.</summary>
+    private readonly struct Options(string[] names) : IListSource
     {
         public int Count => names.Length;
 
         public void RenderItem(int index, Rect area, CellBuffer buffer, bool selected)
         {
-            Color color = kindColors ? Theme.KindColor(index) : Theme.PriorityColor(index);
-            int x = buffer.SetString(area.X, area.Y, "● ", Theme.Accent(color), area.Width);
+            int x = buffer.SetString(area.X, area.Y, "● ", Theme.Accent(Theme.KindColor(index)), area.Width);
             buffer.SetString(x, area.Y, names[index], Theme.Body, area.Right - x, Overflow.Ellipsis);
         }
     }

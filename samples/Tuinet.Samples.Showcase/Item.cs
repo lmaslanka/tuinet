@@ -6,6 +6,9 @@ public sealed class Item
     public static readonly string[] Kinds = ["feature", "bugfix", "chore", "docs", "spike"];
     public static readonly string[] Priorities = ["low", "medium", "high", "critical"];
 
+    /// <summary>The largest estimate, in hours.</summary>
+    public const int MaxEstimate = 999;
+
     /// <summary>1-based number, fixed for the item's lifetime (the list can be re-sorted).</summary>
     public int Number { get; init; }
 
@@ -14,6 +17,13 @@ public sealed class Item
     public string Description { get; set; } = "";
     public int Kind { get; set; }
     public int Priority { get; set; }
+
+    /// <summary>Done so far, 0 to 100 %.</summary>
+    public int Progress { get; set; }
+
+    /// <summary>Hours of work, 0 to <see cref="MaxEstimate"/>.</summary>
+    public int Estimate { get; set; }
+
     public bool Enabled { get; set; } = true;
     public bool Notify { get; set; }
 
@@ -54,6 +64,8 @@ public sealed class Item
                 Description = rows[i].Description,
                 Kind = i % Kinds.Length,
                 Priority = (i * 7) % Priorities.Length,
+                Progress = i * 30 % 110,
+                Estimate = 2 + i * 7 % 30,
                 Enabled = i % 6 != 5,
                 Notify = i % 3 == 0,
             };

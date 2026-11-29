@@ -35,7 +35,12 @@ checkboxes), keep the `Rect` you rendered into and test it with `ev.Mouse.IsClic
 | `DropdownState.HandleMouse(ev, count)` | Click opens; click an item to pick it; wheel scrolls the list; click elsewhere cancels |
 | `tabs.HandleMouse(ev, ref state)` | Click selects a tab; click on `‹` `›` or the wheel scrolls the bar |
 | `tabs.TabAt(x, y, state)` | Tab drawn at a cell, or -1 |
+| `group.HandleMouse(ev, ref state)` | Click on a radio option's symbol or label selects it |
+| `group.OptionAt(x, y, state)` | Radio option drawn at a cell, or -1 (the gaps between options too) |
+| `SliderState.HandleMouse(ev)` | Click sets the value by position, a drag follows the pointer until release, the wheel steps |
+| `NumberInputState.HandleMouse(ev)` | Click places the caret (left of the digits: the start), drag selects, the wheel steps |
 | `hints.HintAt(x, y, area)` | Key hint drawn at a cell when rendered into `area`, or -1 (separators too) |
+| `toasts.HandleMouse(ev)` | A click on a toast dismisses it (and is used, so it goes no further) |
 | `popup.Frame(area)` | The box without its shadow, for click-outside tests |
 | `TextInputState.HandleMouse(ev)` | Click puts the caret on the clicked character (wide glyphs and clusters included); Shift+click or drag selects |
 | `TextAreaState.HandleMouse(ev)` | The same on wrapped rows, plus the wheel scrolls and a drag past the edge scrolls |
@@ -97,8 +102,13 @@ _ = Task.Run(() => term.Post(new Loaded(LoadItems())));   // any thread; wakes P
 if (ev.Message is Loaded loaded)
 {
     items = loaded.Items;
+    toasts.Show($"loaded {items.Length} items", ToastKind.Success, nowMs);   // see Toasts
 }
 ```
+
+A `Toasts` queue is the usual place for background results: `Show` it from `Handle` (it isn't thread-safe), and
+the loop wakes again when the toast should go. The showcase's progress dialog runs a job on a pool thread that
+posts its result, and shows a success toast, or an error that stays until clicked.
 
 ## Title, clipboard, cursor and links
 

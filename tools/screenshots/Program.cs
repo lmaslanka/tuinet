@@ -36,9 +36,9 @@ Shot[] shots =
 [
     // The list with row 04 selected.
     new("showcase-main", ShowcaseTitle, 110, 34, Showcase, Keys("jjj")),
-    // Row 02's edit form, focus moved to the priority dropdown and opened.
+    // Row 02's edit form with every control in view, focus on the progress slider (moved up by a step).
     new("showcase-edit", ShowcaseTitle, 110, 34, Showcase,
-        Input(Char('j'), Key(KeyCode.Enter), Key(KeyCode.Tab), Key(KeyCode.Tab), Key(KeyCode.Tab), Key(KeyCode.Tab), Key(KeyCode.Enter))),
+        Input(Char('j'), Key(KeyCode.Enter), Key(KeyCode.Tab), Key(KeyCode.Tab), Key(KeyCode.Tab), Key(KeyCode.Tab), Key(KeyCode.Tab), Key(KeyCode.Right))),
     // The progress dialog two thirds of the way through its run.
     new("showcase-progress", ShowcaseTitle, 110, 34, Showcase, Keys("jjp"), NowMs: 4650),
     // Gallery pages: the live widget beside the code that draws it.
