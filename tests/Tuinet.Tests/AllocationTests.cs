@@ -1,4 +1,5 @@
 using Tuinet.Widgets;
+using Calendar = Tuinet.Widgets.Calendar;
 
 namespace Tuinet.Tests;
 
@@ -259,6 +260,68 @@ public class AllocationTests
         }
 
         for (int i = 0; i < 50; i++)
+        {
+            Step(i);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Date_inputs_and_calendars_drawn_typed_and_clicked_allocate_nothing()
+    {
+        var tty = new NullTty(120, 40);
+        using var terminal = new Terminal(tty);
+        var due = new DateInputState(new DateOnly(2026, 12, 4), minDate: new DateOnly(2026, 1, 1));
+        var sidebar = new CalendarState(new DateOnly(2026, 12, 4));
+        var format = (System.Globalization.DateTimeFormatInfo)System.Globalization.DateTimeFormatInfo.InvariantInfo.Clone();
+        format.MonthNames = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre", ""];
+        KeyEvent[] keys =
+        [
+            new(KeyCode.Backspace), KeyEvent.Char('5'), KeyEvent.Char('x'), new(KeyCode.Left), new(KeyCode.Enter),
+            new(KeyCode.Right), new(KeyCode.PageDown), new(KeyCode.Down), new(KeyCode.Enter), new(KeyCode.Down, modifiers: Modifiers.Alt),
+            new(KeyCode.PageUp, modifiers: Modifiers.Shift), new(KeyCode.Escape), KeyEvent.Char('z', Modifiers.Ctrl),
+        ];
+
+        void Step(int i)
+        {
+            due.Handle(keys[i % keys.Length]);
+            sidebar.Handle(new KeyEvent(i % 2 == 0 ? KeyCode.Right : KeyCode.PageDown));
+            sidebar.HandleMouse(new MouseEvent(MouseKind.Down, MouseButton.Left, 50 + i % 20, 2 + i % 8, Modifiers.None));
+            if (due.IsOpen && i % 5 == 0)
+            {
+                Rect days = due.Calendar.Area;
+                due.HandleMouse(new MouseEvent(MouseKind.Down, MouseButton.Left, days.X + i % 20, days.Y + i % 8, Modifiers.None));
+            }
+
+            if (i % 97 == 0)
+            {
+                due.Commit();
+            }
+
+            CellBuffer frame = terminal.BeginFrame();
+            var input = new DateInput
+            {
+                Focused = true,
+                InvalidStyle = new Style(Color.Red, default),
+                Placeholder = "yyyy-mm-dd",
+                Calendar = new Calendar { Today = new DateOnly(2026, 11, 30), Format = format },
+                Popup = new Popup { Shadow = true },
+            };
+            var field = new Rect(2, 20, 16, 1);
+            input.Render(field, frame, ref due);
+            frame.Render(new Calendar { Today = new DateOnly(2026, 11, 30), MaxDate = new DateOnly(2027, 6, 1) }, new Rect(50, 2, 20, 8), ref sidebar);
+            input.RenderPopup(field, frame, ref due);
+            terminal.Present();
+        }
+
+        for (int i = 0; i < 2000; i++)
         {
             Step(i);
         }
