@@ -1,6 +1,7 @@
 using Tuinet;
 using Tuinet.Samples.Showcase;
 using Tuinet.Testing;
+using Tuinet.Widgets;
 
 namespace Tuinet.Samples.Showcase.Tests;
 
@@ -101,10 +102,13 @@ public class ShowcaseTests
         term.Key(KeyCode.Enter);
         term.Key(KeyCode.Down);
         term.Key(KeyCode.Enter);                                // feature → bugfix
-        term.Key(KeyCode.Tab);                                  // priority dropdown
-        term.Key(KeyCode.Enter);
-        term.Key(KeyCode.End);
-        term.Key(KeyCode.Enter);                                // → critical
+        term.Key(KeyCode.Tab);                                  // priority radio group
+        term.Key(KeyCode.End);                                  // → critical
+        term.Key(KeyCode.Tab);                                  // progress slider
+        term.Key(KeyCode.PageUp).Key(KeyCode.Right);            // 0 → 15 %
+        term.Key(KeyCode.Tab);                                  // estimate
+        term.Press('u', Modifiers.Ctrl);
+        term.Press("4x0");                                      // the x is refused
         term.Key(KeyCode.Tab);
         term.Press(" ");                            // enabled off
         term.Key(KeyCode.Tab);
@@ -118,6 +122,8 @@ public class ShowcaseTests
         Assert.Equal("zoe", item.Owner);
         Assert.Equal(1, item.Kind);
         Assert.Equal(3, item.Priority);
+        Assert.Equal(15, item.Progress);
+        Assert.Equal(40, item.Estimate);
         Assert.False(item.Enabled);
         Assert.False(item.Notify);
         Assert.Contains("saved · renamed", term.Text);
@@ -665,34 +671,97 @@ public class ShowcaseTests
     }
 
     [Fact]
-    public void A_message_hides_itself_after_three_seconds()
+    public void Saving_shows_a_toast_that_goes_after_three_seconds()
     {
         var app = new ShowcaseApp();
         using var term = new TestTerminal(app, 110, 34);
         Assert.Equal(long.MaxValue, app.NextDueMs);   // nothing to wake for: the loop sleeps until input
         term.NowMs = 1000;
-        term.Press("y");
-        Assert.Equal(1000 + ShowcaseApp.FlashMs, app.NextDueMs);
+        term.Key(KeyCode.Enter);
+        term.Click("Save");
+        Assert.Equal(ToastKind.Success, app.Toasts[0].Kind);
+        Assert.Equal(1000 + Toasts.DefaultDurationMs, app.NextDueMs);
+        Assert.EndsWith("│ ✓ saved · parse & validate intent │", term.Screen.RowText(29).TrimEnd());   // bottom right, above the key hints
 
         term.Advance(2999);                           // not due yet: no tick
-        Assert.Contains("copied · parse", term.Text);
+        Assert.Contains("saved · parse", term.Text);
         term.Advance(1);                              // a tick at NextDueMs, as Terminal.Run sends
-        Assert.DoesNotContain("copied ·", term.Text);
+        Assert.DoesNotContain("saved ·", term.Text);
         Assert.Equal(long.MaxValue, app.NextDueMs);
     }
 
     [Fact]
-    public void A_new_message_restarts_the_clock_and_a_cleared_one_cancels_it()
+    public void Each_toast_keeps_its_own_clock_and_keys_leave_them_alone()
     {
         var app = new ShowcaseApp();
         using var term = new TestTerminal(app, 110, 34);
         term.Press("y");
         term.NowMs = 2000;
-        term.Press("y");                              // the same text again: shown for another 3 s
-        Assert.Equal(2000 + ShowcaseApp.FlashMs, app.NextDueMs);
-        term.NowMs = 2500;
-        term.Press("j");                              // a key hides it at once
-        Assert.Equal(long.MaxValue, app.NextDueMs);
+        term.Press("jy");                             // a second one, over the first
+        Assert.Equal(2, app.Toasts.Count);
+        Assert.Equal(Toasts.DefaultDurationMs, app.NextDueMs);
+        Assert.Contains("copied · parse", term.Text);
+        Assert.Contains("copied · prepare workspace", term.Text);
+
+        term.Advance(1000);                           // t = 3000: the first goes
+        Assert.Equal(1, app.Toasts.Count);
+        Assert.DoesNotContain("copied · parse", term.Text);
+        Assert.Equal(2000 + Toasts.DefaultDurationMs, app.NextDueMs);
+    }
+
+    [Fact]
+    public void A_click_on_a_toast_dismisses_it_and_goes_no_further()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        term.Press("y").Key(KeyCode.Enter);           // a toast, then the edit dialog under it
+        Assert.NotNull(app.Edit);
+        term.Click("copied ·");
+        Assert.Equal(0, app.Toasts.Count);
+        Assert.NotNull(app.Edit);                     // the click didn't reach the dialog
+    }
+
+    [Fact]
+    public void The_progress_job_reports_with_a_toast_and_every_second_one_fails()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        term.Press("p");
+        ProgressDialog job = Assert.IsType<ProgressDialog>(app.Job);
+        term.Key(KeyCode.Escape);                     // the job goes on with the dialog closed
+        term.Post(new ProgressDialog.JobDone(job, 1));   // what its thread posts through Terminal.Post
+        Assert.Equal(ToastKind.Success, app.Toasts[0].Kind);
+        Assert.Contains("pipeline done", term.Text);
+
+        term.Press("p");
+        term.Post(new ProgressDialog.JobDone(app.Job!, 1));
+        Assert.Equal(new Toast("pipeline failed · 2 tests are red in the worker. Press p to run it again.", ToastKind.Error, long.MaxValue), app.Toasts[1]);
+        Assert.Contains("pipeline failed · 2 tests are red", term.Text);   // wrapped over two rows, over the dialog
+        Snapshot.Verify(term.Screen, "toasts");       // __snapshots__/toasts.txt: both kinds, stacked over the dialog
+        term.Advance(60_000);
+        Assert.Contains("pipeline failed", term.Text);   // errors stay until clicked
+        term.Click("pipeline failed");
+        Assert.DoesNotContain("pipeline failed", term.Text);
+        Assert.True(app.ProgressOpen);
+    }
+
+    [Fact]
+    public void A_result_from_a_restarted_or_replaced_job_is_dropped()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        term.Press("p");
+        ProgressDialog first = app.Job!;
+        term.Press("r");                              // restart: run 2
+        Assert.Equal(2, first.Run);
+        term.Post(new ProgressDialog.JobDone(first, 1));
+        Assert.Equal(0, app.Toasts.Count);
+
+        term.Key(KeyCode.Escape).Press("p");          // a new dialog and job
+        term.Post(new ProgressDialog.JobDone(first, 2));
+        Assert.Equal(0, app.Toasts.Count);
+        term.Post(new ProgressDialog.JobDone(app.Job!, 1));
+        Assert.Equal(1, app.Toasts.Count);
     }
 
     [Fact]
@@ -765,6 +834,105 @@ public class ShowcaseTests
         Assert.Equal("aXda", item.Owner);
         Assert.Equal(1, item.Kind);
         Assert.False(item.Enabled);
+    }
+
+    [Fact]
+    public void Priority_is_a_radio_group_picked_with_the_mouse()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        term.Key(KeyCode.Enter);                                        // item 01: priority low
+        Assert.Contains("● low  ○ medium  ○ high  ○ critical", term.Text);
+
+        (int x, int y) = Find(term.Screen, "○ high");
+        term.Click(x + 3, y);                                           // on the label
+        Assert.Equal(EditDialog.Priority, app.Edit!.Focus);            // the click focuses it and picks
+        Assert.Contains("○ low  ○ medium  ● high  ○ critical", term.Text);
+        Assert.Equal(Color.Hex(0xF5A623), term.Screen.StyleOf("● high").Fg);   // the dot in the priority's color
+        term.Click("Save");
+
+        Assert.Equal("high", Item.Priorities[app.Items[0].Priority]);
+    }
+
+    [Fact]
+    public void Arrows_pick_a_priority_and_move_on_at_the_ends()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        term.Key(KeyCode.Enter);
+        term.Key(KeyCode.Tab).Key(KeyCode.Tab).Key(KeyCode.Tab).Key(KeyCode.Tab);
+        Assert.Equal(EditDialog.Priority, app.Edit!.Focus);
+
+        term.Key(KeyCode.Right).Key(KeyCode.Right);
+        Assert.Contains("● high", term.Text);
+        term.Press("4");
+        Assert.Contains("● critical", term.Text);
+        term.Key(KeyCode.Right);                                        // past the end: the next control
+        Assert.Equal(EditDialog.Progress, app.Edit.Focus);
+        term.Key(KeyCode.Up);                                           // the slider leaves ↑/↓ for focus
+        Assert.Equal(EditDialog.Priority, app.Edit.Focus);
+        term.Key(KeyCode.Home).Key(KeyCode.Left);                       // past the start: the previous one
+        Assert.Equal(EditDialog.Kind, app.Edit.Focus);
+        Assert.Contains("● low", term.Text);
+    }
+
+    [Fact]
+    public void Progress_is_dragged_and_the_estimate_typed_then_both_show_in_the_details()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        Assert.Contains("0 %  ·  2 h", term.Text);                     // item 01 in the details panel
+        term.Key(KeyCode.Enter);
+
+        Rect track = term.Screen.FindText("●──");                       // the thumb at 0 %, then the track
+        int y = track.Y;
+        term.Mouse(MouseKind.Down, track.X + 3, y, MouseButton.Left);
+        Assert.Equal(EditDialog.Progress, app.Edit!.Focus);            // the click focused it and moved it
+        term.Mouse(MouseKind.Drag, 109, y + 5, MouseButton.Left);       // dragged far past the end
+        Assert.Contains("100%", term.Text);
+        term.Mouse(MouseKind.Drag, track.X + 14, y, MouseButton.Left);
+        term.Mouse(MouseKind.Up, track.X + 14, y, MouseButton.Left);
+        Assert.Contains(" 50%", term.Text);
+
+        (int x, int estimateY) = Find(term.Screen, " 2 ");             // the estimate, right-aligned in its box
+        term.Click(x + 2, estimateY);                                   // just after it: the caret at the end
+        Assert.Equal(EditDialog.Estimate, app.Edit.Focus);
+        term.Press("0000");
+        Assert.Contains("20000", term.Text);
+        Assert.Contains("0–999", term.Text);                            // out of range: flagged
+        term.Press('s', Modifiers.Ctrl);
+        Assert.NotNull(app.Edit);                                       // not saved
+        Assert.Contains("estimate: 0 to 999 hours", term.Text);
+
+        term.Key(KeyCode.Backspace).Key(KeyCode.Backspace);
+        term.Key(KeyCode.Up);                                           // 200 → 201
+        term.Press('s', Modifiers.Ctrl);
+
+        Item item = app.Items[0];
+        Assert.Null(app.Edit);
+        Assert.Equal(50, item.Progress);
+        Assert.Equal(201, item.Estimate);
+        Assert.Contains("50 %  ·  201 h", term.Text);
+    }
+
+    [Fact]
+    public void Leaving_an_invalid_estimate_puts_the_last_valid_one_back()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        term.Key(KeyCode.Enter);
+        for (int i = 0; i < EditDialog.Estimate; i++)
+        {
+            term.Key(KeyCode.Tab);
+        }
+
+        term.Key(KeyCode.Backspace);                                    // empty: invalid
+        term.Key(KeyCode.Tab);
+        term.Key(KeyCode.Tab, Modifiers.Shift);
+        Assert.Equal(EditDialog.Estimate, app.Edit!.Focus);
+        term.Press('s', Modifiers.Ctrl);
+        Assert.Null(app.Edit);
+        Assert.Equal(2, app.Items[0].Estimate);
     }
 
     [Fact]

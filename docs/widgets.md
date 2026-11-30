@@ -20,9 +20,13 @@ owns and passes in. Run `./run gallery` to see every widget next to the code tha
 | `Tabs` | `TabsState` | One-row tab bar, dividers, scrolls with `‹` `›` when the titles don't fit, fits in a block border; click and wheel |
 | `KeyHints` | | A row of key hints that drops whole hints by priority when narrow, never cutting one; `HintAt` for clicks |
 | `StatusBar` | | One row with left, center and right styled segments: right first, the rest cut with an ellipsis |
+| `ToastStack` | `Toasts` | Messages that expire, stacked in a corner: info/success/warning/error styles, wrapping, sticky errors; click to dismiss |
 | `Popup` | | Shadow + fill + `Block` over existing content; `Outer` sizes it from its content, `Rect.PlaceNear` places it by an anchor |
 | `Menu` | `MenuState` | Popup action list: mnemonics, right-aligned shortcuts, separators joined to the border, disabled items; keys, click and hover |
 | `Checkbox` | your `bool` | One-row symbol + label, or a large `Boxed` square |
+| `RadioGroup` | `RadioState` | One of a few options, all visible, vertical or on one row; arrows pick without wrapping, digits, click |
+| `Slider` | `SliderState` | An int along a range: fill, thumb, optional value and suffix; keys step, click and drag set it |
+| `NumberInput` | `NumberInputState` | An int in a text box: digits only, ↑/↓ steps, invalid text flagged until `Commit` |
 | `Button` | | Padded label with idle and focused styles |
 | `ProgressBar` | | Eighth-block precision, custom fill/empty glyphs (segmented meters) |
 | `Sparkline` | | Values over time in eighth-block columns, several rows tall, newest on the right; draws a ring buffer's two halves without a copy |
@@ -261,6 +265,61 @@ switch (focus.Current)
 Alt+B/F/D and Delete. It also does masking (`mask: '•'` for passwords) and paste (`Insert(string)`).
 For a complete form with validation, see [`EditDialog.cs`](https://github.com/lmaslanka/tuinet/blob/main/samples/Tuinet.Samples.Showcase/EditDialog.cs).
 
+### Radio groups
+
+`RadioGroup` is for one choice out of a few, all visible: priority, environment, yes/no/ask. Use a `Dropdown`
+when the list is long. The options go one per row, or on one row with `Direction.Horizontal`.
+
+```csharp
+string[] environments = ["dev", "staging", "prod"];
+var environment = new RadioState(selected: 0);               // state, kept across frames
+
+var group = new RadioGroup(environments) { Direction = Direction.Horizontal, Focused = focused };
+frame.Render(group, envArea, ref environment);               // "(•) dev  ( ) staging  ( ) prod"
+
+// input
+if (ev.Kind == EventKind.Mouse && group.HandleMouse(ev.Mouse, ref environment)) return;   // a click picks
+if (ev.Kind == EventKind.Key && focused && environment.Handle(ev.Key, environments.Length)) return;   // else: focus.Move
+```
+
+The arrow keys along the group change the selection directly, as native radio buttons do, and so do Home/End and
+the digits 1–9. Arrows don't wrap: past either end `Handle` returns false, so the key can move focus on.
+A horizontal group too narrow for every option leaves out the trailing ones whole, and `OptionAt` agrees with
+what was drawn. The style properties match `Checkbox` (`SelectedStyle` and `UnselectedStyle` for the symbols,
+`FocusedStyle` for the selected option), and `SelectedSymbol`/`UnselectedSymbol` replace `(•)` and `( )`.
+The showcase's edit dialog picks the priority this way and the kind with a dropdown.
+
+### Sliders and number inputs
+
+`Slider` drags an int along a range: a percentage, a limit, a volume. `NumberInput` is a text field that only takes
+an int. Both keep their value in state you own, with a minimum, a maximum and a step.
+
+```csharp
+var progress = new SliderState(40, min: 0, max: 100, step: 5);     // state, kept across frames
+var estimate = new NumberInputState(8, min: 0, max: 999);
+
+frame.Render(new Slider { Focused = focus.Is(6), ShowValue = true, Suffix = "%" }, progressArea, ref progress);
+frame.Render(new NumberInput { Focused = focus.Is(7), InvalidStyle = new Style(Color.Red, default) }, estimateArea, ref estimate);
+
+// input
+if (ev.Kind == EventKind.Mouse && (progress.HandleMouse(ev.Mouse) || estimate.HandleMouse(ev.Mouse))) return;
+if (ev.Kind == EventKind.Key && focus.Is(6) && progress.Handle(ev.Key)) return;   // ←/→, PageUp/PageDown, Home/End
+if (ev.Kind == EventKind.Key && focus.Is(7) && estimate.Handle(ev.Key)) return;   // digits, ↑/↓ steps, editing keys
+if (ev.Kind == EventKind.Paste && focus.Is(7)) estimate.Insert(ev.Paste);         // all digits, or nothing
+// when focus leaves the estimate: estimate.Commit();
+```
+
+The slider draws the fill up to a one-cell thumb, then the track. `ShowValue` puts the value on the right in a column
+wide enough for both ends of the range, so the track doesn't jump as the value changes. A click sets the value by
+position (the first cell is the minimum, the last the maximum, rounded to `Step`), a drag follows the pointer until
+release (past the ends too), and the wheel steps. ↑/↓ are left for your focus ring.
+
+The number input is a `TextInputState` underneath, so selection, undo and the editing keys work as in a text box.
+It refuses anything that wouldn't leave a number's text (letters, a second '-', a '-' when `Min` isn't negative),
+and a paste goes in whole or not at all. Text that is empty or out of range stays editable: `IsValid` is false, the
+text shows `InvalidStyle`, and `Value` keeps the last valid number. `Commit()` puts that number back. Typing parses
+the text in place, so it allocates nothing. The showcase's edit dialog has a progress slider and an estimate in hours.
+
 ### Multi-line text
 
 `TextArea` edits multi-line text: descriptions, commit messages, notes. Long lines wrap at word boundaries
@@ -380,6 +439,42 @@ in the room before it, then `Center` (centered on the row if it fits there, othe
 doesn't fit is cut with an ellipsis, wide glyphs included, and neighbors keep a blank column apart. Both widgets
 measure with `TextWidth` and allocate nothing.
 
+## Toasts
+
+```csharp
+var toasts = new Toasts();                                   // once, in your state: 4 at a time, then the oldest goes
+
+// IApp
+public bool Handle(Event ev, long nowMs)
+{
+    toasts.Update(nowMs);                                    // drops the expired ones
+    if (ev.Kind == EventKind.Mouse && toasts.HandleMouse(ev.Mouse)) return true;   // a click dismisses one
+    …
+    toasts.Show("saved", ToastKind.Success, nowMs);          // 3 s by default
+    toasts.Show("upload failed", ToastKind.Error, nowMs, Timeout.Infinite);   // stays until clicked
+}
+
+public long NextDueMs(long nowMs) => toasts.DueMs;           // Run wakes when the next one expires
+
+public void Render(CellBuffer frame, long nowMs)
+{
+    …                                                        // the UI and any dialogs first
+    frame.Render(new ToastStack(toasts)
+    {
+        Style = new Style(Color.Default, Color.Hex(0x111722)),
+        SuccessStyle = new Style(Color.Green, default),      // border and icon per kind
+        ErrorStyle = new Style(Color.Red, default),
+    }, frame.Area);
+}
+```
+
+`Toasts` is a fixed-size queue you create once; `Show` keeps a reference to your string and never allocates. Expiry
+works like an `Alarm`, with no timer or thread: `Update` in `Handle`, and `DueMs` from `NextDueMs` (with
+`Math.Min` if you have other alarms). `ToastStack` draws them in a `Corner` (bottom right by default), the newest
+nearest it, each in a bordered box no wider than `MaxWidth` (40) with an icon (`i` `✓` `!` `✗`) and the message
+wrapped to three rows. A stack taller than the area leaves out the oldest. It records where each toast went, so
+`HandleMouse` can dismiss the one clicked and report the click as used.
+
 ## Menus and the command palette
 
 ```csharp
@@ -434,7 +529,8 @@ Base animation on elapsed time, not frame count, so it runs at the same speed wh
 rate. With `Terminal.Run`, return `animating` from `IApp.IsAnimating` instead of choosing the timeout.
 
 For something that happens once, later (hide a "saved" message after 3 seconds, run a search once typing
-pauses), keep an `Alarm` in your state. It's a plain value: no timer thread, no callback.
+pauses), keep an `Alarm` in your state. It's a plain value: no timer thread, no callback. For messages
+that hide themselves, [`Toasts`](#toasts) does this for you.
 
 ```csharp
 flash = "saved";

@@ -5,7 +5,8 @@ namespace Tuinet.Samples.Showcase;
 
 /// <summary>
 /// Simulated pipeline: stage bars with values, worker cards with effort meters and spinners, and an
-/// overall bar. Progress is a pure function of elapsed time, so rendering is deterministic in tests.
+/// overall bar. Progress is a pure function of elapsed time, so rendering is deterministic in tests. A background
+/// job runs alongside the bars and posts <see cref="JobDone"/> to the loop when it ends, even if the dialog was closed.
 /// </summary>
 public sealed class ProgressDialog
 {
@@ -23,10 +24,24 @@ public sealed class ProgressDialog
         new("worker", "edits + runs tests", 3, 14.0, Theme.Violet),
     ];
 
+    private readonly Action<object>? _post;
     private long _startMs;
     private Rect _frame;   // the box drawn last frame, for click-outside
 
-    public ProgressDialog(long nowMs) => _startMs = nowMs;
+    /// <param name="nowMs">When the run starts.</param>
+    /// <param name="post">Sends the job's result to the loop from its thread (<see cref="Terminal.Post"/>); null runs no job.</param>
+    public ProgressDialog(long nowMs, Action<object>? post = null)
+    {
+        _startMs = nowMs;
+        _post = post;
+        StartJob();
+    }
+
+    /// <summary>Posted from the job's thread when run <paramref name="Run"/> of <paramref name="Dialog"/> ends.</summary>
+    public sealed record JobDone(ProgressDialog Dialog, int Run);
+
+    /// <summary>The current run: 1, then one more for each restart. A result from an earlier run is stale.</summary>
+    public int Run { get; private set; }
 
     /// <summary>True until every bar has finished: the loop keeps redrawing while animating.</summary>
     public bool IsAnimating(long nowMs) => Seconds(nowMs) < Longest();
@@ -47,6 +62,7 @@ public sealed class ProgressDialog
         if (ev.Key.IsChar('r'))
         {
             _startMs = nowMs;
+            StartJob();
             return DialogResult.Open;
         }
 
@@ -240,6 +256,25 @@ public sealed class ProgressDialog
     {
         int width = Math.Min(TextWidth.Of(text), inner.Width);
         buffer.SetString(inner.X + (inner.Width - width) / 2, inner.Y + row, text, style, inner.Width, Overflow.Ellipsis);
+    }
+
+    /// <summary>
+    /// A new run, and its job on a pool thread. The work is simulated: it takes as long as the bars do, then reports
+    /// through <see cref="_post"/>, the only way another thread may reach the app.
+    /// </summary>
+    private void StartJob()
+    {
+        int run = ++Run;
+        if (_post is not { } post)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(Longest()));
+            post(new JobDone(this, run));
+        });
     }
 
     private double Seconds(long nowMs) => Math.Max(0, nowMs - _startMs) / 1000.0;

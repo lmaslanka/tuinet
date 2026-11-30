@@ -201,6 +201,124 @@ public class AllocationTests
     }
 
     [Fact]
+    public void Toasts_shown_expired_clicked_and_drawn_allocate_nothing()
+    {
+        var tty = new NullTty(120, 40);
+        using var terminal = new Terminal(tty);
+        var toasts = new Toasts();
+        string[] messages = ["saved · parse & validate", "copied", "pipeline failed: two tests are red in the worker, retry with p", "世界 👍🏽 done"];
+
+        void Step(int i)
+        {
+            long now = i * 400L;
+            toasts.Update(now);
+            toasts.Show(messages[i % messages.Length], (ToastKind)(i % 4), now, i % 7 == 0 ? Timeout.Infinite : 1500);
+            toasts.HandleMouse(new MouseEvent(MouseKind.Down, MouseButton.Left, 110, 30 + i % 10, Modifiers.None));
+            CellBuffer frame = terminal.BeginFrame();
+            frame.Render(new ToastStack(toasts) { Corner = (Corner)(i % 4), Style = new Style(Color.Default, Color.Rgb(17, 23, 34)) }, frame.Area);
+            terminal.Present();
+            _ = toasts.DueMs;
+        }
+
+        for (int i = 0; i < 50; i++)
+        {
+            Step(i);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(4, toasts.Count);
+    }
+
+    [Fact]
+    public void Radio_groups_drawn_keyed_and_clicked_allocate_nothing()
+    {
+        var tty = new NullTty(120, 40);
+        using var terminal = new Terminal(tty);
+        string[] options = ["low", "medium", "high", "critical 世界"];
+        var vertical = new RadioState(0);
+        var horizontal = new RadioState(-1);
+
+        void Step(int i)
+        {
+            CellBuffer frame = terminal.BeginFrame();
+            var down = new RadioGroup(options) { Focused = i % 2 == 0, SelectedSymbol = "●", UnselectedSymbol = "○" };
+            var across = new RadioGroup(options) { Direction = Direction.Horizontal, Spacing = 1 + i % 3 };
+            frame.Render(down, new Rect(0, 0, 20, 4), ref vertical);
+            frame.Render(across, new Rect(0, 5, 20 + i % 30, 1), ref horizontal);
+            terminal.Present();
+            vertical.Handle(new KeyEvent(i % 3 == 0 ? KeyCode.Up : KeyCode.Down), options.Length);
+            horizontal.Handle(KeyEvent.Char((char)('1' + i % 5)), options.Length);
+            across.HandleMouse(new MouseEvent(MouseKind.Down, MouseButton.Left, i % 40, 5, Modifiers.None), ref horizontal);
+            _ = down.OptionAt(2, i % 4, vertical) + across.Width;
+        }
+
+        for (int i = 0; i < 50; i++)
+        {
+            Step(i);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Sliders_and_number_inputs_drawn_and_typed_into_allocate_nothing()
+    {
+        var tty = new NullTty(120, 40);
+        using var terminal = new Terminal(tty);
+        var slider = new SliderState(40, 0, 100, step: 5);
+        var number = new NumberInputState(12, min: -50, max: 999);
+        KeyEvent[] keys =
+        [
+            KeyEvent.Char('7'), KeyEvent.Char('x'), new(KeyCode.Backspace), new(KeyCode.Up), new(KeyCode.Down),
+            KeyEvent.Char('9'), new(KeyCode.Left), new(KeyCode.Backspace), new(KeyCode.Home), KeyEvent.Char('-'),
+            new(KeyCode.Delete), new(KeyCode.End), KeyEvent.Char('z', Modifiers.Ctrl),
+        ];
+
+        void Step(int i)
+        {
+            slider.Handle(new KeyEvent(i % 3 == 0 ? KeyCode.Left : KeyCode.Right));
+            slider.HandleMouse(new MouseEvent(i % 4 == 0 ? MouseKind.Down : MouseKind.Drag, MouseButton.Left, i % 50, 0, Modifiers.None));
+            number.Handle(keys[i % keys.Length]);
+            if (i % 50 == 0)
+            {
+                number.Insert("42");
+                number.Commit();
+            }
+
+            CellBuffer frame = terminal.BeginFrame();
+            frame.Render(new Slider { Focused = true, ShowValue = true, Suffix = "%" }, new Rect(0, 0, 40, 1), ref slider);
+            frame.Render(new NumberInput { Focused = i % 2 == 0, InvalidStyle = new Style(Color.Red, default) }, new Rect(0, 2, 12, 1), ref number);
+            terminal.Present();
+            number.HandleMouse(new MouseEvent(MouseKind.ScrollUp, MouseButton.None, 3, 2, Modifiers.None));
+        }
+
+        for (int i = 0; i < 2000; i++)
+        {
+            Step(i);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
     public void Fuzzy_scoring_allocates_nothing()
     {
         string[] names = [.. Enumerable.Range(0, 500).Select(i => $"command number {i} · toggle the thing")];

@@ -12,8 +12,26 @@ every public API change is recorded in `src/Tuinet/PublicAPI.*.txt`.
   from the end) instead of cutting one, with `HintAt` for clicks and `Measure` for right-alignment.
 - `StatusBar`: one filled row with `Left`, `Center` and `Right` styled segments; the right one wins a collision,
   the others are cut with an ellipsis.
+- `Toasts` and `ToastStack`: messages that expire (`Info`, `Success`, `Warning`, `Error`), stacked in a `Corner`
+  and wrapped to three rows. A fixed-size queue: `Show` never allocates, `Update` and `DueMs` fit the
+  `IApp.NextDueMs` loop like an `Alarm`, `Timeout.Infinite` keeps a toast until it's clicked, and `HandleMouse`
+  dismisses the one clicked.
+- `RadioGroup` and `RadioState`: one choice out of a few, vertical or horizontal. Arrows along the group pick
+  without wrapping (so focus can move on at the ends), plus Home/End and the digits 1–9; `HandleMouse` and
+  `OptionAt` for clicks. A horizontal group too narrow for every option leaves out the trailing ones.
+- `Slider` and `SliderState`: an int along a range with a fill, a thumb and an optional value and suffix. ←/→ step,
+  PageUp/PageDown take a tenth, Home/End go to the ends; a click sets the value by position and a drag follows the
+  pointer until release.
+- `NumberInput` and `NumberInputState`: an int typed into a text box (selection, undo and paste from
+  `TextInputState`). Only digits and a leading '-' go in, ↑/↓ and the wheel step, out-of-range text is shown with
+  `InvalidStyle` while `Value` keeps the last valid number, and `Commit` puts it back. Typing allocates nothing.
+- Showcase: saving and copying show toasts (replacing the message under the details panel), and the progress
+  dialog runs a background job that posts its result for a success or error toast.
 - Showcase: the bottom row is a `StatusBar` (page, item count, last frame time) with `KeyHints` beside it; clicking
   a hint presses its key.
+- Showcase: the edit dialog picks the priority with a horizontal `RadioGroup` (the kind stays a dropdown).
+- Showcase: items have a progress (a `Slider` in the edit dialog, a `ProgressBar` in the details panel) and an
+  estimate in hours (a `NumberInput`; saving refuses one out of range).
 
 ## [0.1.0] - 2026-10-14
 

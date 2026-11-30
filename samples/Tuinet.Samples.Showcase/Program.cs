@@ -1,8 +1,8 @@
 // Showcase: a tabbed panel (a 20-item list, stats charts), an edit dialog (text boxes, dropdowns, checkboxes,
 // buttons) and an animated progress dialog, both drawn as shadowed popups, a context menu (right-click or 'm')
-// and a command palette (Ctrl+P) over every action. Nothing is saved to disk. The window title follows the
-// selection, 'y' copies the selected item's name to the clipboard, and keys use the kitty keyboard protocol
-// where the terminal has it.
+// and a command palette (Ctrl+P) over every action. Saving, copying and the progress dialog's background job
+// report with toasts. Nothing is saved to disk. The window title follows the selection, 'y' copies the selected
+// item's name to the clipboard, and keys use the kitty keyboard protocol where the terminal has it.
 using Tuinet;
 using Tuinet.Samples.Showcase;
 
@@ -14,7 +14,9 @@ using var terminal = Terminal.Open(new TerminalOptions
     SuspendOnCtrlZ = true,
     KittyKeyboard = true,
 });
-terminal.Run(new ShowcaseLoop(terminal, new ShowcaseApp()));   // sleeps until input, or ~30 fps while the progress dialog animates
+var app = new ShowcaseApp();
+app.Post = terminal.Post;   // the progress dialog's job reports from its own thread
+terminal.Run(new ShowcaseLoop(terminal, app));   // sleeps until input, or ~30 fps while the progress dialog animates
 
 /// <summary>Connects the app to the terminal: the window title, the clipboard, and the frame costs for the stats page.</summary>
 internal sealed class ShowcaseLoop(Terminal terminal, ShowcaseApp app) : IApp
