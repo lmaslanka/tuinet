@@ -129,6 +129,34 @@ Tuinet.Widgets.SliderState.SliderState(int value, int min, int max, int step = 1
 Tuinet.Widgets.SliderState.Step.get -> int
 Tuinet.Widgets.SliderState.Value.get -> int
 Tuinet.Widgets.SliderState.Value.set -> void
+Tuinet.Widgets.SplitPane
+Tuinet.Widgets.SplitPane.ActiveStyle.get -> Tuinet.Style
+Tuinet.Widgets.SplitPane.ActiveStyle.init -> void
+Tuinet.Widgets.SplitPane.Block.get -> Tuinet.Widgets.Block
+Tuinet.Widgets.SplitPane.Block.init -> void
+Tuinet.Widgets.SplitPane.Direction.get -> Tuinet.Direction
+Tuinet.Widgets.SplitPane.Direction.init -> void
+Tuinet.Widgets.SplitPane.DividerStyle.get -> Tuinet.Style
+Tuinet.Widgets.SplitPane.DividerStyle.init -> void
+Tuinet.Widgets.SplitPane.DividerWidth.get -> int
+Tuinet.Widgets.SplitPane.DividerWidth.init -> void
+Tuinet.Widgets.SplitPane.MinFirst.get -> int
+Tuinet.Widgets.SplitPane.MinFirst.init -> void
+Tuinet.Widgets.SplitPane.MinSecond.get -> int
+Tuinet.Widgets.SplitPane.MinSecond.init -> void
+Tuinet.Widgets.SplitPane.Render(Tuinet.Rect area, Tuinet.CellBuffer! buffer, ref Tuinet.Widgets.SplitState state, out Tuinet.Rect first, out Tuinet.Rect second) -> void
+Tuinet.Widgets.SplitPane.SplitPane() -> void
+Tuinet.Widgets.SplitState
+Tuinet.Widgets.SplitState.Divider.get -> Tuinet.Rect
+Tuinet.Widgets.SplitState.HandleMouse(Tuinet.MouseEvent ev) -> bool
+Tuinet.Widgets.SplitState.IsDragging.get -> bool
+Tuinet.Widgets.SplitState.IsHovered.get -> bool
+Tuinet.Widgets.SplitState.Nudge(int cells) -> void
+Tuinet.Widgets.SplitState.Permille.get -> int
+Tuinet.Widgets.SplitState.Permille.set -> void
+Tuinet.Widgets.SplitState.Reset() -> void
+Tuinet.Widgets.SplitState.SplitState() -> void
+Tuinet.Widgets.SplitState.SplitState(int permille = 500) -> void
 Tuinet.Widgets.StatusBar
 Tuinet.Widgets.StatusBar.Center.get -> Tuinet.StyledText
 Tuinet.Widgets.StatusBar.Center.init -> void

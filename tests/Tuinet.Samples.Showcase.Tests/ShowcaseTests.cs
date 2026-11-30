@@ -16,7 +16,7 @@ public class ShowcaseTests
         Assert.Equal(20, app.Items.Count);
         Assert.Contains("ITEMS · 20", screen);
         Assert.Contains("▲ #  name", screen);
-        Assert.Contains("01  parse & validate inte…  feature  ▲ low", screen);
+        Assert.Matches("01  parse & validate intent +feature  ▲ low", screen);
         Assert.Contains("20  telemetry export", screen);
         Assert.Contains("SELECTED · 01", screen);
     }
@@ -351,7 +351,7 @@ public class ShowcaseTests
         string screen = term.Text;
         foreach (string row in (string[])[@"BY KIND +FLAGS", @"   4       4       4       4       4 +■ notify +7 of 20",
             @"▅▅▅▅▅▅▅ ▅▅▅▅▅▅▅ ▅▅▅▅▅▅▅ ▅▅▅▅▅▅▅ ▅▅▅▅▅▅▅", @"feature bugfix   chore   docs    spike", @"■ enabled +17 of 20",
-            @"critical ████████████▌ 5", @"BYTES PER FRAME +last 1234 B", @"RENDER \+ DIFF \+ WRITE +last 56 µs",
+            @"critical ██████████████▎ 5", @"BYTES PER FRAME +last 1234 B", @"RENDER \+ DIFF \+ WRITE +last 56 µs",
             @"TERMINAL", @"■ L/R margins +off", @"■ repeat \(REP\) +off"])
         {
             Assert.Matches(row, screen);
@@ -510,8 +510,8 @@ public class ShowcaseTests
         Assert.Contains("│                                    6      ■ enabled", screen);   // each value right above its bar
         Assert.Contains("│    3       3       4       4    ▃▃▃▃▃▃▃", screen);
         Assert.Contains("│ ▂▂▂▂▂▂▂ ▂▂▂▂▂▂▂ ▅▅▅▅▅▅▅ ▅▅▅▅▅▅▅ ███████", screen);
-        Assert.Contains("low      ██████████ 4", screen);
-        Assert.Contains("critical ███████████████ 6", screen);
+        Assert.Contains("low      ███████████▍ 4", screen);
+        Assert.Contains("critical █████████████████▏ 6", screen);
     }
 
     [Fact]
@@ -588,7 +588,7 @@ public class ShowcaseTests
     {
         using var term = new TestTerminal(new ShowcaseApp(), 80, 24);
         string screen = term.Text;
-        Assert.Contains("01  parse & valid…  feature", screen);
+        Assert.Contains("01  parse & validate inte…  feature", screen);
         Assert.DoesNotContain("priority", screen);
         Assert.DoesNotContain("fea…", screen);
     }
@@ -1050,7 +1050,7 @@ public class ShowcaseTests
         var app = new ShowcaseApp();
         using var term = new TestTerminal(app, 110, 34);
         term.Press(":");
-        Assert.Equal(15, app.Palette.MatchCount);   // an empty query lists every command, in order
+        Assert.Equal(18, app.Palette.MatchCount);   // an empty query lists every command, in order
         Assert.Equal("Edit item", app.Palette.Match(0).Name);
         term.Press("sk");
         Assert.Equal("Sort by kind", app.Palette.Match(0).Name);
@@ -1111,7 +1111,7 @@ public class ShowcaseTests
         Allocations.AssertNone(PaletteStep);
         Assert.True(app.Palette.IsOpen);
         Assert.Equal("", app.Palette.Query);
-        Assert.Equal(15, app.Palette.MatchCount);
+        Assert.Equal(18, app.Palette.MatchCount);
     }
 
     /// <summary>The first cell of <paramref name="text"/> (<see cref="CellBufferTesting.FindText"/> gives all the cells it covers).</summary>
@@ -1174,6 +1174,64 @@ public class ShowcaseTests
         term.Click("←/→ fold");
         Assert.False(app.Groups.IsExpanded(ItemTree.KindGroup));
         Assert.Contains("[+] feature (4)", term.Text);
+    }
+
+    [Fact]
+    public void Dragging_the_divider_resizes_the_table_and_its_columns()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        Rect divider = app.Split.Divider;
+        Assert.Equal(new Rect(74, 4, 3, 28), divider);   // 70 % of the 103 columns to the list
+        Assert.Contains("owner", term.Text);
+        Assert.Equal("│", term.Screen[75, 10].Rune.ToString());
+
+        // Dragged 16 columns left: the table is too narrow for the owner column, so it drops it whole.
+        term.Mouse(MouseKind.Down, 75, 10, MouseButton.Left).Mouse(MouseKind.Drag, 59, 3, MouseButton.Left);
+        Assert.True(app.Split.IsDragging);
+        Assert.DoesNotContain("owner", term.Text);
+        Assert.Equal("│", term.Screen[59, 10].Rune.ToString());
+
+        // Back right, past the details panel's minimum: it stops there, and the owner column is back.
+        term.Mouse(MouseKind.Drag, 105, 10, MouseButton.Left).Mouse(MouseKind.Up, 105, 10, MouseButton.Left);
+        Assert.False(app.Split.IsDragging);
+        Assert.Contains("owner", term.Text);
+        Assert.Equal(110 - 2 - ShowcaseApp.DetailsMinWidth - 3, app.Split.Divider.X);
+        Assert.Matches("SELECTED · 01 +$", term.Screen.RowText(4).TrimEnd() + " ");
+    }
+
+    [Fact]
+    public void Angle_brackets_move_the_divider_and_equals_resets_it()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        int start = app.Split.Divider.X;
+        term.Press("<<<");
+        Assert.Equal(start - 3 * ShowcaseApp.NudgeCells, app.Split.Divider.X);
+        term.Press(">");
+        Assert.Equal(start - 2 * ShowcaseApp.NudgeCells, app.Split.Divider.X);
+        term.Press("=");
+        Assert.Equal(start, app.Split.Divider.X);
+        Assert.Equal(700, app.Split.Permille);
+
+        // The same from the palette, and the hint: clicking "< > resize" presses '>'.
+        term.Press(":narrow").Key(KeyCode.Enter);
+        Assert.Equal(start - ShowcaseApp.NudgeCells, app.Split.Divider.X);
+        term.Click("< > resize");
+        Assert.Equal(start, app.Split.Divider.X);
+    }
+
+    [Fact]
+    public void The_divider_lights_up_under_the_pointer()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        Color idle = term.Screen[75, 10].Style.Fg;
+        term.Mouse(MouseKind.Move, 75, 20);
+        Assert.True(app.Split.IsHovered);
+        Assert.NotEqual(idle, term.Screen[75, 10].Style.Fg);
+        term.Mouse(MouseKind.Move, 30, 20);
+        Assert.Equal(idle, term.Screen[75, 10].Style.Fg);
     }
 
     private static (int X, int Y) Find(CellBuffer buffer, string text)

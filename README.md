@@ -211,6 +211,32 @@ Layout.Horizontal(rows[1], [Constraint.Percent(30), Constraint.Fill()], cols, sp
 
 `Rect` also has `Inset`, `Intersect`, `Centered(w, h)` (handy for dialogs) and `Row(i)`.
 
+#### Split panes
+
+`SplitPane` puts two panes side by side (or stacked) with a divider the user can drag. It's a layout helper, not a
+container: it hands back the two rects and draws only the divider, so you render into the panes as usual, and nesting
+is a second call inside one of them.
+
+```csharp
+var split = new SplitState(700);   // state, kept across frames: 70 % to the first pane (a default state is half)
+
+// Render:
+new SplitPane { MinSecond = 30, DividerWidth = 3, DividerStyle = dim, ActiveStyle = accent }
+    .Render(area, frame, ref split, out Rect list, out Rect details);
+
+// Handle:
+if (ev.Kind == EventKind.Mouse && split.HandleMouse(ev.Mouse)) return true;   // press on the divider, drag, release
+if (ev.Key.IsChar('>')) split.Nudge(2);                                         // the keys are yours
+if (ev.Key.IsChar('=')) split.Reset();
+```
+
+The share is kept in thousandths, so a resized terminal keeps the proportions. `MinFirst` and `MinSecond` apply when
+laying out without changing it, and when both don't fit the first pane gets its own. `DividerWidth = 3` draws ` │ `
+with padding; 0 draws no line, and the first pane's edge is still the handle. With `MouseMotion` on, the divider takes
+`ActiveStyle` under the pointer as well as while it's dragged. Give it a `Block` and the block is drawn around both
+panes, with the divider joined to its borders by tees: `┬`/`┴` (`╤`/`╧` in a double border), or `├`/`┤` when stacked.
+A pane is an ordinary rect, so a list scrolling in one still gets the terminal's left/right-margin scrolling.
+
 ### Styles and colors
 
 A `Style` is a foreground color, a background color and attributes (`Bold`, `Dim`, `Italic`,
@@ -859,6 +885,7 @@ checkboxes), keep the `Rect` you rendered into and test it with `ev.Mouse.IsClic
 | `group.OptionAt(x, y, state)` | Radio option drawn at a cell, or -1 (the gaps between options too) |
 | `SliderState.HandleMouse(ev)` | Click sets the value by position, a drag follows the pointer until release, the wheel steps |
 | `NumberInputState.HandleMouse(ev)` | Click places the caret (left of the digits: the start), drag selects, the wheel steps |
+| `SplitState.HandleMouse(ev)` | A press on the divider starts a drag, a drag moves it within the minimums, a release anywhere ends it; motion sets `IsHovered` |
 | `hints.HintAt(x, y, area)` | Key hint drawn at a cell when rendered into `area`, or -1 (separators too) |
 | `toasts.HandleMouse(ev)` | A click on a toast dismisses it (and is used, so it goes no further) |
 | `popup.Frame(area)` | The box without its shadow, for click-outside tests |
@@ -867,8 +894,8 @@ checkboxes), keep the `Rect` you rendered into and test it with `ev.Mouse.IsClic
 | `MouseEvent.IsClick` / `IsWheel` / `WheelDelta` / `IsIn(rect)` / `IsClickIn(rect)` | Conveniences |
 
 Widgets act on the press (`MouseKind.Down`), as most terminal apps do. The showcase uses all of these:
-click rows, double-click to edit, wheel-scroll the table, drag its scrollbar, click a header to sort, click a tab or a key hint,
-click every control in the edit dialog, and click outside the progress dialog to close it.
+click rows, double-click to edit, wheel-scroll the table, drag its scrollbar, drag the divider beside it, click a header to sort,
+click a tab or a key hint, click every control in the edit dialog, and click outside the progress dialog to close it.
 
 | `TerminalOptions` | Default | |
 |---|---|---|
@@ -1088,6 +1115,7 @@ public void Key_in_frame_out()
 | Widget | State | What it does |
 |---|---|---|
 | `Block` | | Borders (plain, rounded, double, thick, dashed), plain or styled title and footer with alignment, background, `Inner(area)` |
+| `SplitPane` | `SplitState` | Two panes side by side or stacked with a divider to drag or nudge; a share that survives resizes, minimums, tees into a `Block` |
 | `Paragraph` | | Multi-line plain or styled text with word/char wrapping, alignment and scroll; optional scrollbar; `LineCount` |
 | `ListView<T>` | `ListState` | Virtualized, selectable, scrolls to follow the selection, highlight symbol, optional scrollbar; click, wheel and scrollbar drag |
 | `TreeView<T>` | `TreeState` | Hierarchy with `[+]`/`[-]` expanders and `├─`/`└─` guides, lazy children, cached rows (a frame draws only what's visible), selection that follows its node; keys, click on the expander, wheel and scrollbar drag |
@@ -1219,7 +1247,7 @@ The end-to-end checks ([`tools/e2e`](https://github.com/lmaslanka/tuinet/tree/ma
 implementation, and read the screen back:
 
 - **showcase**, at 110×34 and 80×24: navigation, edit and save, the animated progress dialog, and real
-  SGR mouse reports (click a row, wheel-scroll, click a header to sort).
+  SGR mouse reports (click a row, wheel-scroll, click a header to sort, drag the divider).
 - **inline**: the inline sample under an interactive bash, at 90×20, at 80×8 (the logs scroll), with Ctrl+C,
   and resized taller, shorter and wider mid-run. The history must read: the command, the 8 log lines once
   each, one summary line, then the shell, with no leftover progress bars. Terminal modes are restored.
@@ -1263,7 +1291,7 @@ For a pre-release, tag `vx.y.z-rc.1` and skip steps 2 and 3. Its notes come from
 
 ```
 src/Tuinet/                      the library
-  Widgets/                       Block, Popup, Menu, Tabs, KeyHints, StatusBar, Toasts, Paragraph, ListView, Table, TreeView, Scrollbar, TextInput, TextArea, Dropdown, Checkbox, Button, ProgressBar, Sparkline, BarChart
+  Widgets/                       Block, Popup, SplitPane, Menu, Tabs, KeyHints, StatusBar, Toasts, Paragraph, ListView, Table, TreeView, Scrollbar, TextInput, TextArea, Dropdown, Checkbox, RadioGroup, Slider, NumberInput, Button, ProgressBar, Sparkline, BarChart
   Internal/                      renderer, VT parser, width tables, crash guard
   Platform/                      Unix and Windows backends
   Testing/                       TestTty

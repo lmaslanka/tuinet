@@ -358,13 +358,7 @@ public readonly ref struct Menu : IStatefulWidget<MenuState>
     /// <summary>A line across the row, joined to the left and right borders with tees that match them.</summary>
     private static void RenderSeparator(CellBuffer buffer, Rect box, Rect line, Block block)
     {
-        (char h, char left, char right) = block.BorderType switch
-        {
-            BorderType.Double => ('─', '╟', '╢'),
-            BorderType.Thick => ('─', '┠', '┨'),
-            BorderType.Dashed => ('┄', '├', '┤'),
-            _ => ('─', '├', '┤'),
-        };
+        (char h, char left, char right) = BorderLines.Across(block.BorderType, vertical: false);
 
         Style style = block.Style.Patch(block.BorderStyle);
         buffer.SetRune(line, new Rune(h), style);

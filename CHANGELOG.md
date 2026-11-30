@@ -25,6 +25,11 @@ every public API change is recorded in `src/Tuinet/PublicAPI.*.txt`.
 - `NumberInput` and `NumberInputState`: an int typed into a text box (selection, undo and paste from
   `TextInputState`). Only digits and a leading '-' go in, ↑/↓ and the wheel step, out-of-range text is shown with
   `InvalidStyle` while `Value` keeps the last valid number, and `Commit` puts it back. Typing allocates nothing.
+- `SplitPane` and `SplitState`: two panes side by side or stacked, with a divider to drag (`HandleMouse`) or move
+  with keys the app picks (`Nudge`, `Reset`). A layout helper: it returns the panes' rects and draws only the divider.
+  The share is kept in thousandths so a resize keeps the proportions; `MinFirst`/`MinSecond` apply at layout time,
+  `DividerWidth` pads the line or (0) hides it, `ActiveStyle` shows while hovered or dragged, and an optional `Block`
+  around both panes is joined to the divider with tees.
 - Showcase: saving and copying show toasts (replacing the message under the details panel), and the progress
   dialog runs a background job that posts its result for a success or error toast.
 - Showcase: the bottom row is a `StatusBar` (page, item count, last frame time) with `KeyHints` beside it; clicking
@@ -32,6 +37,8 @@ every public API change is recorded in `src/Tuinet/PublicAPI.*.txt`.
 - Showcase: the edit dialog picks the priority with a horizontal `RadioGroup` (the kind stays a dropdown).
 - Showcase: items have a progress (a `Slider` in the edit dialog, a `ProgressBar` in the details panel) and an
   estimate in hours (a `NumberInput`; saving refuses one out of range).
+- Showcase: the list and details panels are a `SplitPane` (70 % to the list, the details at least 30 columns): drag
+  the divider, or press `<`/`>` to move it and `=` to reset it; the palette and the key hints have them too.
 
 ## [0.1.0] - 2026-10-14
 

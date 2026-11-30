@@ -39,6 +39,7 @@ checkboxes), keep the `Rect` you rendered into and test it with `ev.Mouse.IsClic
 | `group.OptionAt(x, y, state)` | Radio option drawn at a cell, or -1 (the gaps between options too) |
 | `SliderState.HandleMouse(ev)` | Click sets the value by position, a drag follows the pointer until release, the wheel steps |
 | `NumberInputState.HandleMouse(ev)` | Click places the caret (left of the digits: the start), drag selects, the wheel steps |
+| `SplitState.HandleMouse(ev)` | A press on the divider starts a drag, a drag moves it within the minimums, a release anywhere ends it; motion sets `IsHovered` |
 | `hints.HintAt(x, y, area)` | Key hint drawn at a cell when rendered into `area`, or -1 (separators too) |
 | `toasts.HandleMouse(ev)` | A click on a toast dismisses it (and is used, so it goes no further) |
 | `popup.Frame(area)` | The box without its shadow, for click-outside tests |
@@ -47,8 +48,8 @@ checkboxes), keep the `Rect` you rendered into and test it with `ev.Mouse.IsClic
 | `MouseEvent.IsClick` / `IsWheel` / `WheelDelta` / `IsIn(rect)` / `IsClickIn(rect)` | Conveniences |
 
 Widgets act on the press (`MouseKind.Down`), as most terminal apps do. The showcase uses all of these:
-click rows, double-click to edit, wheel-scroll the table, drag its scrollbar, click a header to sort, click a tab or a key hint,
-click every control in the edit dialog, and click outside the progress dialog to close it.
+click rows, double-click to edit, wheel-scroll the table, drag its scrollbar, drag the divider beside it, click a header to sort,
+click a tab or a key hint, click every control in the edit dialog, and click outside the progress dialog to close it.
 
 | `TerminalOptions` | Default | |
 |---|---|---|
