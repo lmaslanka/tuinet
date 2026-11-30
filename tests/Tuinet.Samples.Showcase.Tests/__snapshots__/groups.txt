@@ -19,11 +19,11 @@
   │   ├─ [+] high (1)                                                  █ │ │ 4 · PROGRESS
   │   ├─ [+] medium (1)                                                █ │ │ ██████████████▍░  90 %  ·  23 h
   │   └─ [+] low (1)                                                   █ │ │
-  │  [-] docs (4)                                                      █ │ │ 5 · FLAGS
-  │   ├─ [+] critical (1)                                              █ │ │ ■ enabled  ■ notify
+  │  [-] docs (4)                                                      █ │ │ 5 · DUE
+  │   ├─ [+] critical (1)                                              █ │ │ Dec 25  ·  in 25 days
   │   ├─ [+] high (1)                                                  █ │ │
-  │   ├─ [-] medium (1)                                                █ │ │
-  │ ▌ │   └─ 04 verify & return diff                                ken█ │ │
+  │   ├─ [-] medium (1)                                                █ │ │ 6 · FLAGS
+  │ ▌ │   └─ 04 verify & return diff                                ken█ │ │ ■ enabled  ■ notify
   │   └─ [+] low (1)                                                   █ │ │
   │  [-] spike (4)                                                     █ │ │
   │   ├─ [+] critical (1)                                              ▇ │ │

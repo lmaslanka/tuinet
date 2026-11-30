@@ -10,7 +10,7 @@ namespace Tuinet.Samples.Showcase;
 /// </summary>
 public sealed class ShowcaseApp : IApp
 {
-    private readonly Item[] _items = Item.Samples();
+    private readonly Item[] _items;
     private ListState _list;
     private TabsState _tabs;
     private TreeState _tree = new();
@@ -46,6 +46,7 @@ public sealed class ShowcaseApp : IApp
         new("Sort by k&ind"),
         new("Sort by &priority"),
         new("Sort by &owner"),
+        new("Sort by d&ue"),
         MenuItem.Separator,
         new("&Delete", "del", Enabled: false),   // nothing is deleted in a demo: shows the disabled style
     ];
@@ -56,8 +57,12 @@ public sealed class ShowcaseApp : IApp
 
     private readonly CommandPalette _palette;
 
-    public ShowcaseApp()
+    /// <param name="today">The day overdue is counted from; default <see cref="DemoToday"/>, so tests and screenshots
+    /// stay the same from day to day. Program.cs passes the real date.</param>
+    public ShowcaseApp(DateOnly? today = null)
     {
+        Today = today ?? DemoToday;
+        _items = Item.Samples(Today);
         Command[] commands =
         [
             new("Edit item", "enter", app => app.EditSelected()),
@@ -68,6 +73,7 @@ public sealed class ShowcaseApp : IApp
             new("Sort by kind", "", app => app.SortBy(2)),
             new("Sort by priority", "", app => app.SortBy(3)),
             new("Sort by owner", "", app => app.SortBy(4)),
+            new("Sort by due", "", app => app.SortBy(5)),
             new("Show the list", "alt+1", app => app.ShowPage(ListPage)),
             new("Show the stats", "alt+2", app => app.ShowPage(StatsPage)),
             new("Show the groups", "alt+3", app => app.ShowPage(GroupsPage)),
@@ -89,6 +95,12 @@ public sealed class ShowcaseApp : IApp
     }
 
     public IReadOnlyList<Item> Items => _items;
+
+    /// <summary>The day the sample items are due around, and overdue counts from.</summary>
+    public DateOnly Today { get; }
+
+    /// <summary>The fixed "today" of tests and screenshots.</summary>
+    public static readonly DateOnly DemoToday = new(2026, 11, 30);
     public int Selected => _list.Selected;
     public int Page => _tabs.Selected;
 
@@ -387,7 +399,7 @@ public sealed class ShowcaseApp : IApp
             case 0: EditSelected(); break;
             case 1: ToggleSelected(); break;
             case 2: CopySelected(); break;
-            case >= 4 and <= 8: SortBy(index - 4); break;
+            case >= 4 and <= 9: SortBy(index - 4); break;
         }
     }
 
@@ -399,7 +411,7 @@ public sealed class ShowcaseApp : IApp
     }
 
     // Actions, shared by the keys, the context menu and the command palette.
-    internal void EditSelected() => _edit = new EditDialog(_items[_list.Selected]);
+    internal void EditSelected() => _edit = new EditDialog(_items[_list.Selected], Today);
 
     internal void ToggleSelected() => _items[_list.Selected].Enabled = !_items[_list.Selected].Enabled;
 
@@ -530,7 +542,7 @@ public sealed class ShowcaseApp : IApp
 
         if (_list.Selected == _lastClickRow && nowMs - _lastClickMs <= DoubleClickMs)
         {
-            _edit = new EditDialog(_items[_list.Selected]);
+            _edit = new EditDialog(_items[_list.Selected], Today);
             _lastClickRow = -1;
             return;
         }
@@ -575,6 +587,7 @@ public sealed class ShowcaseApp : IApp
                 2 => a.Kind.CompareTo(b.Kind),
                 3 => a.Priority.CompareTo(b.Priority),
                 4 => string.Compare(a.Owner, b.Owner, StringComparison.OrdinalIgnoreCase),
+                5 => (a.Due ?? DateOnly.MaxValue).CompareTo(b.Due ?? DateOnly.MaxValue),   // no date last
                 _ => 0,
             };
             order = order != 0 ? order : a.Number.CompareTo(b.Number);
@@ -851,7 +864,7 @@ public sealed class ShowcaseApp : IApp
 
     /// <summary>The item table for an area <paramref name="width"/> wide; render and header clicks use the same one.</summary>
     private Table<ItemRows> ItemTable(int width) =>
-        new(new ItemRows(_items), ItemColumns.AsSpan(0, FittingColumns(width - 2)))   // the highlight symbol and the scrollbar
+        new(new ItemRows(_items, Today), ItemColumns.AsSpan(0, FittingColumns(width - 2)))   // the highlight symbol and the scrollbar
         {
             HeaderStyle = Theme.Heading(Theme.Muted),
             HeaderSeparator = true,
@@ -884,10 +897,55 @@ public sealed class ShowcaseApp : IApp
         y = Field(buffer, area, y, "2 · KIND", Theme.Blue, Item.Kinds[item.Kind], Theme.Accent(Theme.KindColor(item.Kind)));
         y = Field(buffer, area, y, "3 · PRIORITY", Theme.Violet, Item.Priorities[item.Priority], Theme.Accent(Theme.PriorityColor(item.Priority)));
         y = Progress(buffer, area, y, item);
+        y = Due(buffer, area, y, item);
 
-        buffer.SetString(area.X, y++, "5 · FLAGS", Theme.Heading(Theme.Coral), area.Width);
+        buffer.SetString(area.X, y++, "6 · FLAGS", Theme.Heading(Theme.Coral), area.Width);
         int x = Flag(buffer, area.X, y, area.Right, "enabled", item.Enabled);
         Flag(buffer, x + 2, y, area.Right, "notify", item.Notify);
+
+        // The due month, on a screen tall enough for it under the rest.
+        y += 2;
+        if (item.Due is DateOnly due && area.Bottom - y >= Calendar.Size.Height && area.Width >= Calendar.Size.Width)
+        {
+            var month = new CalendarState(due);
+            buffer.Render(new Calendar
+            {
+                Today = Today,
+                Style = Theme.Dim,
+                HeaderStyle = Theme.Heading(Theme.Muted),
+                WeekdayStyle = Theme.Faded,
+                SelectedStyle = new Style(Theme.Bg, due < Today ? Theme.Coral : Theme.Green, Attr.Bold),
+                TodayStyle = Theme.Heading(Theme.Amber),
+                OutsideStyle = Theme.Faded,
+            }, new Rect(area.X, y, Calendar.Size.Width, Calendar.Size.Height), ref month);
+        }
+    }
+
+    /// <summary>"5 · DUE", then "Dec 04  ·  in 4 days", "today" or "3 days overdue" (red), or a dash; the year when it isn't this one.</summary>
+    private int Due(CellBuffer buffer, Rect area, int y, Item item)
+    {
+        buffer.SetString(area.X, y, "5 · DUE", Theme.Heading(Theme.Blue), area.Width);
+        if (item.Due is not DateOnly due)
+        {
+            buffer.SetString(area.X, y + 1, "—", Theme.Faded, area.Width);
+            return y + 3;
+        }
+
+        Span<char> text = stackalloc char[40];
+        due.TryFormat(text, out int length, due.Year == Today.Year ? "MMM dd" : "MMM dd yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        int days = due.DayNumber - Today.DayNumber;
+        var line = new SpanText(text[length..]).Append("  ·  ");
+        line = days switch
+        {
+            0 => line.Append("today"),
+            1 => line.Append("tomorrow"),
+            > 1 => line.Append("in ").Append(days).Append(" days"),
+            -1 => line.Append("1 day overdue"),
+            _ => line.Append(-days).Append(" days overdue"),
+        };
+        length += line.Text.Length;
+        buffer.SetString(area.X, y + 1, text[..length], days < 0 ? Theme.Accent(Theme.Coral) : Theme.Body, area.Width, Overflow.Ellipsis);
+        return y + 3;
     }
 
     private static int Field(CellBuffer buffer, Rect area, int y, ReadOnlySpan<char> label, Color color, ReadOnlySpan<char> value, Style valueStyle)
@@ -985,6 +1043,7 @@ public sealed class ShowcaseApp : IApp
         new("kind", Constraint.Length(7)),
         new("priority", Constraint.Length(10)),
         new("owner", Constraint.Length(9)),
+        new("due", Constraint.Length(6)),      // the first to go on a narrow screen
     ];
 
     /// <summary>How many leading columns fit at their set widths: narrow screens drop whole columns from the end.</summary>
@@ -1003,8 +1062,8 @@ public sealed class ShowcaseApp : IApp
         return ItemColumns.Length;
     }
 
-    /// <summary>Columns of <see cref="ItemColumns"/>; disabled items are dimmed.</summary>
-    private readonly struct ItemRows(Item[] items) : ITableSource
+    /// <summary>Columns of <see cref="ItemColumns"/>; disabled items are dimmed, overdue dates are red.</summary>
+    private readonly struct ItemRows(Item[] items, DateOnly today) : ITableSource
     {
         public int RowCount => items.Length;
 
@@ -1028,9 +1087,19 @@ public sealed class ShowcaseApp : IApp
                     style = Theme.Accent(Theme.PriorityColor(item.Priority));
                     written = new SpanText(scratch).Append("▲ ").Append(Item.Priorities[item.Priority]).Text.Length;
                     return scratch[..written];
-                default:
+                case 4:
                     style = Theme.Dim;
                     return item.Owner;
+                default:
+                    if (item.Due is not DateOnly due)
+                    {
+                        style = Theme.Faded;
+                        return "—";
+                    }
+
+                    style = due < today ? Theme.Accent(Theme.Coral) : Theme.Dim;
+                    due.TryFormat(scratch, out written, "MMM dd", System.Globalization.CultureInfo.InvariantCulture);
+                    return scratch[..written];
             }
         }
     }

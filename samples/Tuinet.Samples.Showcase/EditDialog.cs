@@ -12,8 +12,8 @@ public enum DialogResult
 
 /// <summary>
 /// Edits one <see cref="Item"/>: two text boxes, a multi-line description, a dropdown for the kind and a radio group for
-/// the priority (a long list and a short one), a slider for the progress, a number input for the estimate, two
-/// checkboxes, Save / Close.
+/// the priority (a long list and a short one), a slider for the progress, a number input for the estimate, a date input
+/// with a calendar popup for the due date, two checkboxes, Save / Close.
 /// Ctrl+C / Ctrl+X copy or cut the selection in a text field.
 /// </summary>
 public sealed class EditDialog
@@ -25,11 +25,12 @@ public sealed class EditDialog
     public const int Priority = 4;
     public const int Progress = 5;
     public const int Estimate = 6;
-    public const int Enabled = 7;
-    public const int Notify = 8;
-    public const int Save = 9;
-    public const int Close = 10;
-    private const int FocusCount = 11;
+    public const int Due = 7;
+    public const int Enabled = 8;
+    public const int Notify = 9;
+    public const int Save = 10;
+    public const int Close = 11;
+    private const int FocusCount = 12;
 
     private readonly Item _item;
     private readonly Rect[] _targets = new Rect[FocusCount];   // where each control was last drawn, for clicks
@@ -42,14 +43,18 @@ public sealed class EditDialog
     private RadioState _priority;
     private SliderState _progress;
     private NumberInputState _estimate;
+    private DateInputState _due;
+    private readonly DateOnly _today;
     private bool _enabled;
     private bool _notify;
     private string _status = "";
     private bool _nameMissing;
 
-    public EditDialog(Item item)
+    public EditDialog(Item item, DateOnly today)
     {
         _item = item;
+        _today = today;
+        _due = new DateInputState(item.Due);
         _name = new TextInputState(item.Name);
         _owner = new TextInputState(item.Owner);
         _description = new TextAreaState(item.Description);
@@ -62,6 +67,9 @@ public sealed class EditDialog
     }
 
     public int Focus => _focus.Current;
+
+    /// <summary>The due date's field and its calendar popup.</summary>
+    public DateInputState DueDate => _due;
 
     /// <summary>Text is selected in the focused field, so Ctrl+C copies it instead of quitting.</summary>
     public bool HasSelection => FocusedText()?.HasSelection == true;
@@ -77,10 +85,16 @@ public sealed class EditDialog
     public DialogResult Handle(Event ev)
     {
         bool estimating = _focus.Is(Estimate);
+        bool dating = _focus.Is(Due);
         DialogResult result = HandleEvent(ev);
         if (estimating && !_focus.Is(Estimate))
         {
             _estimate.Commit();   // leaving the field: back to the last valid number
+        }
+
+        if (dating && !_focus.Is(Due))
+        {
+            _due.Commit();        // and to the last valid date
         }
 
         return result;
@@ -91,6 +105,12 @@ public sealed class EditDialog
         if (ev.Kind == EventKind.Paste && _focus.Is(Estimate))
         {
             _estimate.Insert(ev.Paste);   // all digits, or nothing
+            return DialogResult.Open;
+        }
+
+        if (ev.Kind == EventKind.Paste && _focus.Is(Due))
+        {
+            _due.Insert(ev.Paste);        // a date's characters, or nothing
             return DialogResult.Open;
         }
 
@@ -116,10 +136,20 @@ public sealed class EditDialog
             return TrySave();
         }
 
-        // An open dropdown owns the keyboard until it closes.
+        // An open dropdown or calendar owns the keyboard until it closes (Tab closes the calendar and moves on).
         if (_focus.Is(Kind) && _kind.IsOpen)
         {
             _kind.Handle(key, Item.Kinds.Length);
+            return DialogResult.Open;
+        }
+
+        if (_focus.Is(Due) && _due.IsOpen)
+        {
+            if (!_due.Handle(key))
+            {
+                _focus.Handle(key);
+            }
+
             return DialogResult.Open;
         }
 
@@ -189,6 +219,22 @@ public sealed class EditDialog
             return DialogResult.Open;
         }
 
+        // Typing edits the date, Enter or Alt+↓ opens the calendar; ↑/↓ (and Enter on text that isn't a date) move on.
+        if (_focus.Is(Due))
+        {
+            bool used = _due.Handle(key);
+            if (!used && key.Is(KeyCode.Up))
+            {
+                Move(-1);
+            }
+            else if (!used && (key.Is(KeyCode.Down) || key.Is(KeyCode.Enter)))
+            {
+                Move(1);
+            }
+
+            return DialogResult.Open;
+        }
+
         // ←/→ move the progress by 5 %, PageUp/PageDown by 10, and ↑/↓ move focus.
         if (_focus.Is(Progress) && _progress.Handle(key))
         {
@@ -242,11 +288,17 @@ public sealed class EditDialog
             return DialogResult.Open;
         }
 
+        // So does the calendar: a click on a day picks it, a click elsewhere closes it and goes on.
+        if (_due.IsOpen && _due.HandleMouse(mouse))
+        {
+            return DialogResult.Open;
+        }
+
         // Drags select in the field the press landed in, or move the slider; the wheel scrolls the description and
         // steps the slider and the estimate under it.
         if (mouse.Kind is MouseKind.Drag or MouseKind.Up || mouse.IsWheel)
         {
-            if (_progress.HandleMouse(mouse) || _estimate.HandleMouse(mouse))
+            if (_progress.HandleMouse(mouse) || _estimate.HandleMouse(mouse) || _due.HandleMouse(mouse))
             {
                 return DialogResult.Open;
             }
@@ -289,6 +341,9 @@ public sealed class EditDialog
                 break;
             case Estimate:
                 _estimate.HandleMouse(mouse);
+                break;
+            case Due:
+                _due.HandleMouse(mouse);   // ▾ opens the calendar, the text places the caret
                 break;
             case Enabled:
                 _enabled = !_enabled;
@@ -355,12 +410,17 @@ public sealed class EditDialog
         kind.Render(kindBox, buffer, ref _kind);
         buffer.Render(PriorityGroup(), priorityBox, ref _priority);
 
-        Span<Rect> amounts = stackalloc Rect[2];
-        Layout.Horizontal(rows[3], [Constraint.Fill(), Constraint.Length(18)], amounts, spacing: 2);
+        Span<Rect> amounts = stackalloc Rect[3];
+        Layout.Horizontal(rows[3], [Constraint.Fill(), Constraint.Length(11), Constraint.Length(16)], amounts, spacing: 2);
         _targets[Progress] = amounts[0];
         _targets[Estimate] = amounts[1];
+        _targets[Due] = amounts[2];
         RenderProgress(buffer, amounts[0]);
         RenderEstimate(buffer, amounts[1]);
+        DateInput due = DueInput();
+        Block dueBox = Outline(" due ", Due, _due.IsValid ? default : " yyyy-mm-dd ");
+        buffer.Render(dueBox, amounts[2]);
+        due.Render(dueBox.Inner(amounts[2]).Inset(1, 0), buffer, ref _due);
 
         Span<Rect> checks = stackalloc Rect[2];
         Layout.Horizontal(rows[5], [Constraint.Fill(), Constraint.Fill()], checks, spacing: 2);
@@ -380,8 +440,9 @@ public sealed class EditDialog
             buffer.SetString(x + 21, rows[7].Y, _status, Theme.Accent(Theme.Coral), rows[7].Right - x - 21, Overflow.Ellipsis);
         }
 
-        // The popup last, so it sits on top of everything else in the dialog.
+        // The popups last, so they sit on top of everything else in the dialog.
         kind.RenderPopup(new Rect(pickers[0].X, pickers[0].Bottom - 1, pickers[0].Width, 1), buffer, ref _kind);
+        due.RenderPopup(new Rect(amounts[2].X, amounts[2].Bottom - 1, amounts[2].Width, 1), buffer, ref _due);
     }
 
     private EditableText? FocusedText() => Focus switch
@@ -398,7 +459,11 @@ public sealed class EditDialog
         _focus.Move(delta);
     }
 
-    private void CloseDropdowns() => _kind.Close();
+    private void CloseDropdowns()
+    {
+        _kind.Close();
+        _due.Close();
+    }
 
     private DialogResult TrySave()
     {
@@ -418,6 +483,13 @@ public sealed class EditDialog
             return DialogResult.Open;
         }
 
+        if (!_due.IsValid)
+        {
+            _status = "due: a date like 2026-12-04, or empty";
+            _focus.Current = Due;
+            return DialogResult.Open;
+        }
+
         _item.Name = name;
         _item.Owner = _owner.Text.Trim();
         _item.Description = _description.Text.Trim();
@@ -425,6 +497,7 @@ public sealed class EditDialog
         _item.Priority = _priority.Selected;
         _item.Progress = _progress.Value;
         _item.Estimate = _estimate.Value;
+        _item.Due = _due.Value;
         _item.Enabled = _enabled;
         _item.Notify = _notify;
         return DialogResult.Saved;
@@ -491,7 +564,7 @@ public sealed class EditDialog
 
     private void RenderEstimate(CellBuffer buffer, Rect box)
     {
-        Block outline = Outline(" estimate · h ", Estimate, _estimate.IsValid ? default : " 0–999 ");
+        Block outline = Outline(" hours ", Estimate, _estimate.IsValid ? default : " 0–999 ");
         buffer.Render(outline, box);
         buffer.Render(new NumberInput
         {
@@ -522,6 +595,34 @@ public sealed class EditDialog
             CheckedStyle = new Style(Theme.Green, default, Attr.None),
             UncheckedStyle = new Style(Theme.Faint, default, Attr.None),
         }, area);
+
+    /// <summary>The due date: typed, or picked from a calendar that marks today; render and popup use the same one.</summary>
+    private DateInput DueInput() => new()
+    {
+        Focused = _focus.Is(Due),
+        Style = Theme.Body,
+        InvalidStyle = Theme.Accent(Theme.Coral),
+        SelectionStyle = new Style(Theme.Bg, Theme.Blue),
+        Placeholder = "yyyy-mm-dd",
+        PlaceholderStyle = Theme.Faded,
+        ButtonStyle = Theme.Accent(Theme.Blue),
+        Calendar = new Calendar
+        {
+            Today = _today,
+            Style = new Style(Theme.Text, Theme.Raised),
+            HeaderStyle = Theme.Heading(Theme.Blue),
+            WeekdayStyle = Theme.Dim,
+            SelectedStyle = new Style(Theme.Bg, Theme.Blue, Attr.Bold),
+            TodayStyle = Theme.Heading(Theme.Amber),
+            OutsideStyle = Theme.Faded,
+        },
+        Popup = new Popup
+        {
+            Block = new Block { BorderType = BorderType.Rounded, BorderStyle = new Style(Theme.Blue, Theme.Raised), Style = new Style(Theme.Text, Theme.Raised) },
+            Shadow = true,
+            ShadowStyle = Theme.Shadow,
+        },
+    };
 
     /// <summary>Each priority's dot in its color when chosen; the others an empty circle.</summary>
     private RadioGroup PriorityGroup() => new(Item.Priorities)

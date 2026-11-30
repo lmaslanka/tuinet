@@ -24,10 +24,14 @@ public sealed class Item
     /// <summary>Hours of work, 0 to <see cref="MaxEstimate"/>.</summary>
     public int Estimate { get; set; }
 
+    /// <summary>When it should be done, or null for no date.</summary>
+    public DateOnly? Due { get; set; }
+
     public bool Enabled { get; set; } = true;
     public bool Notify { get; set; }
 
-    public static Item[] Samples()
+    /// <summary>The sample items, due around <paramref name="today"/>: a few overdue, a few without a date.</summary>
+    public static Item[] Samples(DateOnly today)
     {
         (string Name, string Owner, string Description)[] rows =
         [
@@ -66,6 +70,7 @@ public sealed class Item
                 Priority = (i * 7) % Priorities.Length,
                 Progress = i * 30 % 110,
                 Estimate = 2 + i * 7 % 30,
+                Due = i % 5 == 4 ? null : today.AddDays(i * 11 % 37 - 8),
                 Enabled = i % 6 != 5,
                 Notify = i % 3 == 0,
             };

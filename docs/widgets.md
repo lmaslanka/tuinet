@@ -28,6 +28,8 @@ owns and passes in. Run `./run gallery` to see every widget next to the code tha
 | `RadioGroup` | `RadioState` | One of a few options, all visible, vertical or on one row; arrows pick without wrapping, digits, click |
 | `Slider` | `SliderState` | An int along a range: fill, thumb, optional value and suffix; keys step, click and drag set it |
 | `NumberInput` | `NumberInputState` | An int in a text box: digits only, ↑/↓ steps, invalid text flagged until `Commit` |
+| `Calendar` | `CalendarState` | A month grid: header with ‹ ›, weekdays, six weeks; today, selected, outside and disabled styles; keys, click and wheel |
+| `DateInput` | `DateInputState` | A date typed in a pattern or picked from a calendar popup; invalid text flagged until `Commit`; empty is no date |
 | `Button` | | Padded label with idle and focused styles |
 | `ProgressBar` | | Eighth-block precision, custom fill/empty glyphs (segmented meters) |
 | `Sparkline` | | Values over time in eighth-block columns, several rows tall, newest on the right; draws a ring buffer's two halves without a copy |
@@ -320,6 +322,50 @@ It refuses anything that wouldn't leave a number's text (letters, a second '-', 
 and a paste goes in whole or not at all. Text that is empty or out of range stays editable: `IsValid` is false, the
 text shows `InvalidStyle`, and `Value` keeps the last valid number. `Commit()` puts that number back. Typing parses
 the text in place, so it allocates nothing. The showcase's edit dialog has a progress slider and an estimate in hours.
+
+### Dates
+
+`DateInput` is a date field you can type into or open as a calendar. `Calendar` is the month grid on its own, for
+a sidebar date filter or a schedule. Both keep the date in state you own; the library never reads the clock, so pass
+`Today` to mark it (and keep tests and snapshots the same from day to day).
+
+```csharp
+var due = new DateInputState(item.Due, minDate: today);   // state, kept across frames: null is "no date"
+var input = new DateInput
+{
+    Focused = focus.Is(8),
+    InvalidStyle = new Style(Color.Red, default),
+    Placeholder = "yyyy-mm-dd",
+    Calendar = new Calendar { Today = today, SelectedStyle = accent },   // the popup's options
+    Popup = new Popup { Shadow = true },
+};
+
+input.Render(dueArea, frame, ref due);
+// … the rest of the form …
+input.RenderPopup(dueArea, frame, ref due);   // last, so the calendar sits on top
+
+// input
+if (ev.Kind == EventKind.Mouse && due.HandleMouse(ev.Mouse)) return;     // ▾, a day, ‹ ›; a click outside closes
+if (ev.Kind == EventKind.Key && focus.Is(8) && due.Handle(ev.Key)) return;   // typing; Enter or Alt+↓ opens
+if (ev.Kind == EventKind.Paste && focus.Is(8)) due.Insert(ev.Paste);
+// when focus leaves: due.Commit();
+```
+
+The field is a `TextInputState` underneath, like the number input: it takes digits and the separators of its
+pattern (`"yyyy-MM-dd"` by default, parsed with the invariant culture), and empty text is a valid "no date". Text that
+isn't a date in range shows `InvalidStyle` while `Value` keeps the last valid date. Enter (on a valid date) or Alt+↓
+opens the calendar on the date, or on today without one. While it's open it takes the keys: arrows move by a day or a
+week, PageUp/PageDown by a month, Shift+PageUp/PageDown by a year, Home/End to the month's ends, Enter picks and Esc
+closes. ↑/↓ while closed are left for your focus ring.
+
+The calendar is 20 × 8 (`Calendar.Size`): the month between ‹ and ›, the weekdays from `FirstDayOfWeek`, and six weeks
+with the days around the month in `OutsideStyle`. Days outside `MinDate`..`MaxDate` use `DisabledStyle` and can't be
+picked. Month and day names come from `Format` (a `DateTimeFormatInfo`, invariant by default) without allocating.
+The showcase's items have a due date: a column in the table (red when overdue), a field in the edit dialog, and the
+due month under the details on a tall enough screen.
+
+`Calendar` shares its name with `System.Globalization.Calendar`. In a file that imports both namespaces, add
+`using Calendar = Tuinet.Widgets.Calendar;`.
 
 ### Multi-line text
 

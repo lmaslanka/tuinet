@@ -30,6 +30,15 @@ every public API change is recorded in `src/Tuinet/PublicAPI.*.txt`.
   The share is kept in thousandths so a resize keeps the proportions; `MinFirst`/`MinSecond` apply at layout time,
   `DividerWidth` pads the line or (0) hides it, `ActiveStyle` shows while hovered or dragged, and an optional `Block`
   around both panes is joined to the divider with tees.
+- `Calendar` and `CalendarState`: a month grid (20 × 8) with ‹ › in the header, weekdays from `FirstDayOfWeek` and six
+  weeks. Arrows move a day or a week, PageUp/PageDown a month, Shift+PageUp/PageDown a year, Home/End to the month's
+  ends; a click selects a day, ‹ › and the wheel page the months. `Today` is passed in (the library never reads the
+  clock), `MinDate`/`MaxDate` dim and refuse the days outside, and names come from a `DateTimeFormatInfo` without
+  allocating.
+- `DateInput` and `DateInputState`: a date typed in a pattern (`yyyy-MM-dd` by default) or picked from a `Calendar`
+  popup that opens with Enter, Alt+↓ or a click on ▾, placed below the field or above it. Built on `TextInputState`:
+  only the pattern's characters go in, empty text is a valid "no date", invalid text shows `InvalidStyle` while
+  `Value` keeps the last valid date, and `Commit` puts it back.
 - Showcase: saving and copying show toasts (replacing the message under the details panel), and the progress
   dialog runs a background job that posts its result for a success or error toast.
 - Showcase: the bottom row is a `StatusBar` (page, item count, last frame time) with `KeyHints` beside it; clicking
@@ -39,6 +48,9 @@ every public API change is recorded in `src/Tuinet/PublicAPI.*.txt`.
   estimate in hours (a `NumberInput`; saving refuses one out of range).
 - Showcase: the list and details panels are a `SplitPane` (70 % to the list, the details at least 30 columns): drag
   the divider, or press `<`/`>` to move it and `=` to reset it; the palette and the key hints have them too.
+- Showcase: items have an optional due date. The table has a due column (red when overdue, dropped first when
+  narrow, sortable), the details panel says how far off it is and shows the due month on a tall screen, and the edit
+  dialog sets it with a `DateInput`. The app takes today's date, so tests and screenshots use a fixed one.
 
 ## [0.1.0] - 2026-10-14
 

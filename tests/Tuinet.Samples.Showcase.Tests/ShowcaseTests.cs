@@ -16,7 +16,7 @@ public class ShowcaseTests
         Assert.Equal(20, app.Items.Count);
         Assert.Contains("ITEMS · 20", screen);
         Assert.Contains("▲ #  name", screen);
-        Assert.Matches("01  parse & validate intent +feature  ▲ low", screen);
+        Assert.Matches("01  parse & validate int…  feature  ▲ low       ada        Nov 22", screen);
         Assert.Contains("20  telemetry export", screen);
         Assert.Contains("SELECTED · 01", screen);
     }
@@ -109,6 +109,9 @@ public class ShowcaseTests
         term.Key(KeyCode.Tab);                                  // estimate
         term.Press('u', Modifiers.Ctrl);
         term.Press("4x0");                                      // the x is refused
+        term.Key(KeyCode.Tab);                                  // due
+        term.Press('u', Modifiers.Ctrl);
+        term.Press("2026-12-24");
         term.Key(KeyCode.Tab);
         term.Press(" ");                            // enabled off
         term.Key(KeyCode.Tab);
@@ -124,6 +127,7 @@ public class ShowcaseTests
         Assert.Equal(3, item.Priority);
         Assert.Equal(15, item.Progress);
         Assert.Equal(40, item.Estimate);
+        Assert.Equal(new DateOnly(2026, 12, 24), item.Due);
         Assert.False(item.Enabled);
         Assert.False(item.Notify);
         Assert.Contains("saved · renamed", term.Text);
@@ -890,9 +894,9 @@ public class ShowcaseTests
         Assert.Equal(EditDialog.Progress, app.Edit!.Focus);            // the click focused it and moved it
         term.Mouse(MouseKind.Drag, 109, y + 5, MouseButton.Left);       // dragged far past the end
         Assert.Contains("100%", term.Text);
-        term.Mouse(MouseKind.Drag, track.X + 14, y, MouseButton.Left);
-        term.Mouse(MouseKind.Up, track.X + 14, y, MouseButton.Left);
-        Assert.Contains(" 50%", term.Text);
+        term.Mouse(MouseKind.Drag, track.X + 9, y, MouseButton.Left);     // 18 track cells: the 10th is 55 %
+        term.Mouse(MouseKind.Up, track.X + 9, y, MouseButton.Left);
+        Assert.Contains(" 55%", term.Text);
 
         (int x, int estimateY) = Find(term.Screen, " 2 ");             // the estimate, right-aligned in its box
         term.Click(x + 2, estimateY);                                   // just after it: the caret at the end
@@ -910,9 +914,9 @@ public class ShowcaseTests
 
         Item item = app.Items[0];
         Assert.Null(app.Edit);
-        Assert.Equal(50, item.Progress);
+        Assert.Equal(55, item.Progress);
         Assert.Equal(201, item.Estimate);
-        Assert.Contains("50 %  ·  201 h", term.Text);
+        Assert.Contains("55 %  ·  201 h", term.Text);
     }
 
     [Fact]
@@ -995,7 +999,7 @@ public class ShowcaseTests
         using var term = new TestTerminal(app, 110, 34);
         term.Press("m");
         term.Key(KeyCode.Up);                    // wraps past the disabled Delete and the separator
-        Assert.Equal(8, app.MenuSelected);       // Sort by owner
+        Assert.Equal(9, app.MenuSelected);       // Sort by due
         term.Key(KeyCode.Down);
         Assert.Equal(0, app.MenuSelected);
         term.Press("d");                         // Delete's mnemonic does nothing while it's disabled
@@ -1050,7 +1054,7 @@ public class ShowcaseTests
         var app = new ShowcaseApp();
         using var term = new TestTerminal(app, 110, 34);
         term.Press(":");
-        Assert.Equal(18, app.Palette.MatchCount);   // an empty query lists every command, in order
+        Assert.Equal(19, app.Palette.MatchCount);   // an empty query lists every command, in order
         Assert.Equal("Edit item", app.Palette.Match(0).Name);
         term.Press("sk");
         Assert.Equal("Sort by kind", app.Palette.Match(0).Name);
@@ -1071,7 +1075,7 @@ public class ShowcaseTests
     {
         var app = new ShowcaseApp();
         using var term = new TestTerminal(app, 110, 34);
-        term.Press(":");
+        term.Press(":stats");                    // the list is longer than the palette: filter to the row
         (int x, int y) = Find(term.Screen, "Show the stats");
         term.Click(x, y);
         Assert.False(app.Palette.IsOpen);
@@ -1111,7 +1115,7 @@ public class ShowcaseTests
         Allocations.AssertNone(PaletteStep);
         Assert.True(app.Palette.IsOpen);
         Assert.Equal("", app.Palette.Query);
-        Assert.Equal(18, app.Palette.MatchCount);
+        Assert.Equal(19, app.Palette.MatchCount);
     }
 
     /// <summary>The first cell of <paramref name="text"/> (<see cref="CellBufferTesting.FindText"/> gives all the cells it covers).</summary>
@@ -1233,6 +1237,141 @@ public class ShowcaseTests
         term.Mouse(MouseKind.Move, 30, 20);
         Assert.Equal(idle, term.Screen[75, 10].Style.Fg);
     }
+
+    [Fact]
+    public void The_due_column_shows_overdue_dates_in_red_and_goes_first_when_narrow()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        Assert.Equal(ShowcaseApp.DemoToday, app.Today);
+        Assert.Equal(Coral, term.Screen.StyleOf("Nov 22").Fg);   // item 01, 8 days before today
+        Assert.Equal(Muted, term.Screen.StyleOf("Dec 03").Fg);
+        Assert.Matches("05  schema registry +spike +▲ low +barbara +—", term.Text);
+        Assert.Contains("Nov 22  ·  8 days overdue", term.Text);
+        Assert.Equal(Coral, term.Screen.StyleOf("8 days overdue").Fg);
+
+        term.Press("j");
+        Assert.Contains("Dec 03  ·  in 3 days", term.Text);
+        term.Press("jjj");
+        Assert.Contains("5 · DUE", term.Text);
+        Assert.Matches("5 · DUE +\\n.*│ —", term.Text.Replace("\r", ""));
+
+        term.Resize(96, 34);                                             // the table loses the due column first
+        Assert.DoesNotContain("Nov 22", term.Text);
+        Assert.Contains("owner", term.Text);
+    }
+
+    [Fact]
+    public void A_due_date_is_picked_from_the_calendar_and_saved()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        term.Key(KeyCode.Enter);
+        for (int i = 0; i < EditDialog.Due; i++)
+        {
+            term.Key(KeyCode.Tab);
+        }
+
+        Assert.Equal(EditDialog.Due, app.Edit!.Focus);
+        Assert.Contains("2026-11-22", term.Text);
+        term.Key(KeyCode.Enter);                                         // opens on the date
+        Assert.True(app.Edit.DueDate.IsOpen);
+        Assert.Contains("November 2026", term.Text);
+        Snapshot.Verify(term.Screen, "calendar");                        // __snapshots__/calendar.txt: the popup over the dialog
+        term.Key(KeyCode.Down).Key(KeyCode.Right);                       // a week and a day later
+        term.Key(KeyCode.Escape);                                        // closes the calendar, not the dialog
+        Assert.NotNull(app.Edit);
+        Assert.Contains("2026-11-22", term.Text);
+
+        term.Key(KeyCode.Down, Modifiers.Alt).Key(KeyCode.Down).Key(KeyCode.Right).Key(KeyCode.Enter);
+        Assert.False(app.Edit.DueDate.IsOpen);
+        Assert.Contains("2026-11-30", term.Text);
+        term.Press('s', Modifiers.Ctrl);
+        Assert.Null(app.Edit);
+        Assert.Equal(new DateOnly(2026, 11, 30), app.Items[0].Due);
+        Assert.Contains("Nov 30  ·  today", term.Text);
+    }
+
+    [Fact]
+    public void The_calendar_opens_and_picks_with_the_mouse()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        term.Key(KeyCode.Enter);
+        Rect button = app.Edit!.DueDate.Button;
+        term.Click(button.X, button.Y);
+        Assert.Equal(EditDialog.Due, app.Edit.Focus);
+        Assert.True(app.Edit.DueDate.IsOpen);
+        Rect days = app.Edit.DueDate.Calendar.Area;
+        Assert.True(days.Bottom <= button.Y || days.Y > button.Y);       // beside the field, not over it
+
+        term.Click(days.X + 19, days.Y);                                 // ›: December
+        Assert.Contains("December 2026", term.Text);
+        (int x, int y) = Find(term.Screen, "24");
+        term.Click(x, y);
+        Assert.False(app.Edit.DueDate.IsOpen);
+        Assert.Equal(new DateOnly(2026, 12, 24), app.Edit.DueDate.Value);
+
+        term.Click(button.X, button.Y);
+        Assert.True(app.Edit.DueDate.IsOpen);
+        term.Click("▐█▌ enabled");                                       // a click outside closes it and goes on
+        Assert.False(app.Edit.DueDate.IsOpen);
+        Assert.Equal(EditDialog.Enabled, app.Edit.Focus);
+        Assert.Equal(new DateOnly(2026, 12, 24), app.Edit.DueDate.Value);
+    }
+
+    [Fact]
+    public void Text_that_is_not_a_date_is_flagged_and_not_saved()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        term.Key(KeyCode.Enter);
+        Rect button = app.Edit!.DueDate.Button;
+        term.Click(button.X - 3, button.Y);                              // on the text: the caret, not the calendar
+        Assert.False(app.Edit.DueDate.IsOpen);
+        term.Key(KeyCode.Backspace).Press("x");
+        Assert.Contains("yyyy-mm-dd", term.Text);                        // the box says what it wants
+        term.Press('s', Modifiers.Ctrl);
+        Assert.NotNull(app.Edit);
+        Assert.Contains("due: a date like 2026-12-04, or empty", term.Text);
+
+        term.Key(KeyCode.End).Press('u', Modifiers.Ctrl).Press('s', Modifiers.Ctrl);   // empty: no date
+        Assert.Null(app.Edit);
+        Assert.Null(app.Items[0].Due);
+    }
+
+    [Fact]
+    public void A_tall_screen_shows_the_due_month_under_the_details()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 46);
+        Assert.Contains("November 2026", term.Text);
+        Rect header = term.Screen.FindText("November 2026");
+        int week = Enumerable.Range(header.Y + 2, 6).First(y => term.Screen.RowText(y).IndexOf("22", header.X - 4) >= 0);
+        int x = term.Screen.RowText(week).IndexOf("22", header.X - 4);
+        Assert.Equal(Coral, term.Screen.StyleAt(x, week).Bg);           // the due day, overdue
+        term.Press("jjjj");                                              // item 05: no date, no calendar
+        Assert.DoesNotContain("November 2026", term.Text);
+
+        term.Resize(110, 34);
+        term.Press("k");
+        Assert.DoesNotContain("December 2026", term.Text);               // no room under the details
+    }
+
+    [Fact]
+    public void Clicking_the_due_header_sorts_by_date_with_no_date_last()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        term.Click("due ");
+        Assert.Equal(5, app.SortColumn);
+        Assert.Equal(new DateOnly(2026, 11, 22), app.Items[0].Due);
+        Assert.Null(app.Items[^1].Due);
+        Assert.Equal(1, app.Items[app.Selected].Number);                 // the same item stays selected
+    }
+
+    private static readonly Color Coral = Color.Hex(0xF87171);   // the Showcase theme's
+    private static readonly Color Muted = Color.Hex(0x7D8696);
 
     private static (int X, int Y) Find(CellBuffer buffer, string text)
     {
