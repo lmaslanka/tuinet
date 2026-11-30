@@ -9,6 +9,7 @@ owns and passes in. Run `./run gallery` to see every widget next to the code tha
 | Widget | State | What it does |
 |---|---|---|
 | `Block` | | Borders (plain, rounded, double, thick, dashed), plain or styled title and footer with alignment, background, `Inner(area)` |
+| `SplitPane` | `SplitState` | Two panes side by side or stacked with a divider to drag or nudge; a share that survives resizes, minimums, tees into a `Block` |
 | `Paragraph` | `ParagraphState` (optional) | Multi-line plain or styled text with word/char wrapping, alignment and scroll; optional scrollbar; `LineCount`. With a state, the layout is cached and a scrolled frame costs only the lines in view |
 | `ListView<T>` | `ListState` | Virtualized, selectable, scrolls to follow the selection, highlight symbol, optional scrollbar; click, wheel and scrollbar drag |
 | `TreeView<T>` | `TreeState` | Hierarchy with `[+]`/`[-]` expanders and `├─`/`└─` guides, lazy children, cached rows (a frame draws only what's visible), selection that follows its node; keys, click on the expander, wheel and scrollbar drag |

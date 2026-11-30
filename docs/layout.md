@@ -26,6 +26,32 @@ Layout.Horizontal(rows[1], [Constraint.Percent(30), Constraint.Fill()], cols, sp
 
 `Rect` also has `Inset`, `Intersect`, `Centered(w, h)` (handy for dialogs) and `Row(i)`.
 
+### Split panes
+
+`SplitPane` puts two panes side by side (or stacked) with a divider the user can drag. It's a layout helper, not a
+container: it hands back the two rects and draws only the divider, so you render into the panes as usual, and nesting
+is a second call inside one of them.
+
+```csharp
+var split = new SplitState(700);   // state, kept across frames: 70 % to the first pane (a default state is half)
+
+// Render:
+new SplitPane { MinSecond = 30, DividerWidth = 3, DividerStyle = dim, ActiveStyle = accent }
+    .Render(area, frame, ref split, out Rect list, out Rect details);
+
+// Handle:
+if (ev.Kind == EventKind.Mouse && split.HandleMouse(ev.Mouse)) return true;   // press on the divider, drag, release
+if (ev.Key.IsChar('>')) split.Nudge(2);                                         // the keys are yours
+if (ev.Key.IsChar('=')) split.Reset();
+```
+
+The share is kept in thousandths, so a resized terminal keeps the proportions. `MinFirst` and `MinSecond` apply when
+laying out without changing it, and when both don't fit the first pane gets its own. `DividerWidth = 3` draws ` │ `
+with padding; 0 draws no line, and the first pane's edge is still the handle. With `MouseMotion` on, the divider takes
+`ActiveStyle` under the pointer as well as while it's dragged. Give it a `Block` and the block is drawn around both
+panes, with the divider joined to its borders by tees: `┬`/`┴` (`╤`/`╧` in a double border), or `├`/`┤` when stacked.
+A pane is an ordinary rect, so a list scrolling in one still gets the terminal's left/right-margin scrolling.
+
 ## Styles and colors
 
 A `Style` is a foreground color, a background color and attributes (`Bold`, `Dim`, `Italic`,

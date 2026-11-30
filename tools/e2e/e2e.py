@@ -275,8 +275,10 @@ def showcase_mouse(tmux, n, label, height):
         tmux.mouse(n, *top, button=64)
         tmux.wait(n, lambda t: "01  parse" in t)
 
-        # The scrollbar runs down the table's rightmost column, just inside the box's padding.
-        bar = tmux.screen(n).split("\n")[top[1]].rfind("│") - 2
+        # The scrollbar runs down the table's rightmost column, just inside the box's padding. The box's right edge is
+        # found from its top corner: the divider beside the box draws a │ further right on every row.
+        corner = next(line for line in tmux.screen(n).split("\n") if "ITEMS · " in line).find("╮")
+        bar = corner - 2
         last = tmux.find(n, "12  diff")
         tmux.drag(n, bar, top[1], bar, last[1])
         ok, s = tmux.wait(n, lambda t: "01  parse" not in t and "20  telemetry" in t and "SELECTED · 05" in t)
@@ -294,6 +296,18 @@ def showcase_mouse(tmux, n, label, height):
     tmux.mouse(n, *tmux.find(n, "name ▲"))
     ok, s = tmux.wait(n, lambda t: "name ▼" in t)
     check(ok, f"{label}: mouse: a second header click reverses the order", s)
+
+    # The divider between the list and the details: its line is centred in the 3 columns left of the details panel.
+    def details_x(t):
+        return next((line.find("SELECTED · 05") for line in t.split("\n") if "SELECTED · 05" in line), -1)
+
+    x, y = tmux.find(n, "SELECTED · 05")
+    tmux.drag(n, x - 2, y + 3, x - 8, y + 3)
+    ok, s = tmux.wait(n, lambda t: details_x(t) == x - 6)
+    check(ok, f"{label}: mouse: dragging the divider moves the details panel", s)
+    tmux.type(n, "=")
+    ok, s = tmux.wait(n, lambda t: details_x(t) == x)
+    check(ok, f"{label}: = puts the divider back", s)
 
 
 def suspend(tmux, binary):

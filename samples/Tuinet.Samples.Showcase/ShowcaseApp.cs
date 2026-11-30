@@ -3,9 +3,10 @@ using Tuinet.Widgets;
 namespace Tuinet.Samples.Showcase;
 
 /// <summary>
-/// Main screen: a tabbed panel (the 20-item list, stats, the items as a tree of groups) with a details panel, plus the
-/// edit and progress dialogs, a context menu on the rows and a command palette over every action. An <see cref="IApp"/>,
-/// so tests drive it with Tuinet.Testing's <c>TestTerminal</c>; Program.cs wraps it to reach the terminal.
+/// Main screen: a tabbed panel (the 20-item list, stats, the items as a tree of groups) beside a details panel, with a
+/// divider to drag between them, plus the edit and progress dialogs, a context menu on the rows and a command palette
+/// over every action. An <see cref="IApp"/>, so tests drive it with Tuinet.Testing's <c>TestTerminal</c>; Program.cs
+/// wraps it to reach the terminal.
 /// </summary>
 public sealed class ShowcaseApp : IApp
 {
@@ -13,6 +14,7 @@ public sealed class ShowcaseApp : IApp
     private ListState _list;
     private TabsState _tabs;
     private TreeState _tree = new();
+    private SplitState _split = new(700);   // the list | details divider: 70 % to the list
     private readonly Ring _frameBytes = new(FrameHistory);
     private readonly Ring _frameMicroseconds = new(FrameHistory);
     private readonly Bar[] _kindBars = new Bar[Item.Kinds.Length];
@@ -70,6 +72,9 @@ public sealed class ShowcaseApp : IApp
             new("Show the stats", "alt+2", app => app.ShowPage(StatsPage)),
             new("Show the groups", "alt+3", app => app.ShowPage(GroupsPage)),
             new("Next tab", "]", app => app.ShowPage((app.Page + 1) % Pages.Length)),
+            new("Widen the list", ">", app => app.Resize(NudgeCells)),
+            new("Narrow the list", "<", app => app.Resize(-NudgeCells)),
+            new("Reset the split", "=", app => app.ResetSplit()),
             new("Open the context menu", "m", app => app.OpenMenu(null)),
             new("Open the progress dialog", "p", app => app.OpenProgress()),
             new("Quit", "q", app => app.Quit()),
@@ -101,6 +106,15 @@ public sealed class ShowcaseApp : IApp
     public CommandPalette Palette => _palette;
     public int SortColumn => _sortColumn;
     public bool SortDescending => _sortDescending;
+
+    /// <summary>The divider between the list and the details: drag it, or press &lt;/&gt; to move it and = to reset it.</summary>
+    public SplitState Split => _split;
+
+    /// <summary>What &lt; and &gt; move the divider by.</summary>
+    public const int NudgeCells = 2;
+
+    /// <summary>The details panel keeps at least this many columns.</summary>
+    public const int DetailsMinWidth = 30;
 
     /// <summary>Two clicks on the same row within this long open the edit dialog.</summary>
     public const int DoubleClickMs = 400;
@@ -265,6 +279,9 @@ public sealed class ShowcaseApp : IApp
         }
 
         if (SwitchPage(key)) { }
+        else if (key.IsChar('>')) Resize(NudgeCells);
+        else if (key.IsChar('<')) Resize(-NudgeCells);
+        else if (key.IsChar('=')) ResetSplit();
         else if (key.IsChar('p')) OpenProgress();
         else if (key.IsCtrl('p') || key.IsChar(':')) _palette.Open();
         else if (key.IsChar('m')) OpenMenu(null);
@@ -397,6 +414,10 @@ public sealed class ShowcaseApp : IApp
 
     internal void ShowPage(int page) => _tabs.Select(page, Pages.Length);
 
+    internal void Resize(int cells) => _split.Nudge(cells);
+
+    internal void ResetSplit() => _split.Reset();
+
     internal void OpenProgress()
     {
         _progress = new ProgressDialog(_nowMs, Post);
@@ -459,10 +480,13 @@ public sealed class ShowcaseApp : IApp
         return true;
     }
 
-    /// <summary>A header click sorts by that column (again: reverses); a row click selects; a double-click edits.</summary>
+    /// <summary>
+    /// The divider drags; a header click sorts by that column (again: reverses); a row click selects; a double-click
+    /// edits.
+    /// </summary>
     private void HandleMouse(MouseEvent mouse, long nowMs)
     {
-        if (PageTabs().HandleMouse(mouse, ref _tabs))
+        if (_split.HandleMouse(mouse) || PageTabs().HandleMouse(mouse, ref _tabs))
         {
             return;
         }
@@ -570,10 +594,16 @@ public sealed class ShowcaseApp : IApp
         buffer.SetString(rows[0].X, rows[0].Y, "TUINET SHOWCASE", Theme.Heading(Theme.Text), rows[0].Width);
         RenderSubtitle(buffer, rows[1]);
 
-        Span<Rect> columns = stackalloc Rect[2];
-        Layout.Horizontal(rows[2], [Constraint.Fill(), Constraint.Length(38)], columns, spacing: 3);
-        RenderPanel(buffer, columns[0]);
-        RenderDetails(buffer, columns[1]);
+        new SplitPane
+        {
+            MinFirst = 30,
+            MinSecond = DetailsMinWidth,
+            DividerWidth = 3,
+            DividerStyle = Theme.Faded,
+            ActiveStyle = Theme.Accent(Theme.Blue),
+        }.Render(rows[2], buffer, ref _split, out Rect panel, out Rect details);
+        RenderPanel(buffer, panel);
+        RenderDetails(buffer, details);
         RenderStatus(buffer, rows[3]);
 
         if (_menuOpen)
@@ -895,25 +925,26 @@ public sealed class ShowcaseApp : IApp
     private static readonly KeyHint[] ListHints =
     [
         new("j/k", "move", 3), new("enter", "edit", 3), new("space", "toggle", 1), new("m", "menu"),
-        new("[ ]", "tabs", 2), new("ctrl+p", "commands", 2), new("q", "quit", 4),
+        new("[ ]", "tabs", 2), new("< >", "resize", 2), new("ctrl+p", "commands", 2), new("q", "quit", 4),
     ];
 
     private static readonly Event[] ListHintKeys =
     [
         Event.FromChar('j'), Event.FromKey(KeyCode.Enter), Event.FromChar(' '), Event.FromChar('m'),
-        Event.FromChar(']'), Event.FromChar('p', Modifiers.Ctrl), Event.FromChar('q'),
+        Event.FromChar(']'), Event.FromChar('>'), Event.FromChar('p', Modifiers.Ctrl), Event.FromChar('q'),
     ];
 
+    // Here folding matters more than resizing, so "< >" goes first.
     private static readonly KeyHint[] GroupHints =
     [
         new("j/k", "move", 3), new("←/→", "fold", 1), new("enter", "edit", 3), new("space", "toggle", 1),
-        new("[ ]", "tabs", 2), new("ctrl+p", "commands", 2), new("q", "quit", 4),
+        new("[ ]", "tabs", 2), new("< >", "resize", 1), new("ctrl+p", "commands", 2), new("q", "quit", 4),
     ];
 
     private static readonly Event[] GroupHintKeys =
     [
         Event.FromChar('j'), Event.FromKey(KeyCode.Left), Event.FromKey(KeyCode.Enter), Event.FromChar(' '),   // ←: fold, or up to the group
-        Event.FromChar(']'), Event.FromChar('p', Modifiers.Ctrl), Event.FromChar('q'),
+        Event.FromChar(']'), Event.FromChar('>'), Event.FromChar('p', Modifiers.Ctrl), Event.FromChar('q'),
     ];
 
     /// <summary>The page's key hints; render and clicks use the same one.</summary>

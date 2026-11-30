@@ -273,6 +273,56 @@ public class AllocationTests
     }
 
     [Fact]
+    public void Split_panes_drawn_dragged_and_nudged_allocate_nothing()
+    {
+        var tty = new NullTty(120, 40);
+        using var terminal = new Terminal(tty);
+        var outer = new SplitState(700);
+        var inner = new SplitState();
+
+        void Step(int i)
+        {
+            int x = outer.Divider.X;
+            outer.HandleMouse(new MouseEvent(MouseKind.Move, MouseButton.None, x, 5, Modifiers.None));
+            outer.HandleMouse(new MouseEvent(MouseKind.Down, MouseButton.Left, x, 5, Modifiers.None));
+            outer.HandleMouse(new MouseEvent(MouseKind.Drag, MouseButton.Left, 30 + i % 60, 5, Modifiers.None));
+            outer.HandleMouse(new MouseEvent(MouseKind.Up, MouseButton.Left, 30 + i % 60, 5, Modifiers.None));
+            inner.Nudge(i % 3 - 1);
+            if (i % 100 == 0)
+            {
+                inner.Reset();
+            }
+
+            CellBuffer frame = terminal.BeginFrame();
+            new SplitPane
+            {
+                MinSecond = 20,
+                DividerWidth = 3,
+                ActiveStyle = new Style(Color.Blue, default),
+                Block = new Block { BorderType = BorderType.Rounded, Title = "split" },
+            }.Render(frame.Area, frame, ref outer, out Rect left, out Rect right);
+            new SplitPane { Direction = Direction.Vertical }.Render(right, frame, ref inner, out Rect top, out Rect bottom);
+            frame.SetString(left.X, left.Y, "left", maxWidth: left.Width);
+            frame.SetString(top.X, top.Y, "top", maxWidth: top.Width);
+            frame.SetString(bottom.X, bottom.Y, "bottom", maxWidth: bottom.Width);
+            terminal.Present();
+        }
+
+        for (int i = 0; i < 2000; i++)
+        {
+            Step(i);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
     public void Sliders_and_number_inputs_drawn_and_typed_into_allocate_nothing()
     {
         var tty = new NullTty(120, 40);
