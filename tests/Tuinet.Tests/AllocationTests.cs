@@ -336,6 +336,84 @@ public class AllocationTests
     }
 
     [Fact]
+    public void Date_range_inputs_picking_in_an_open_popup_allocate_nothing()
+    {
+        var tty = new NullTty(120, 40);
+        using var terminal = new Terminal(tty);
+        var december = new DateRange(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
+        var period = new DateRangeInputState(december, minDate: new DateOnly(2026, 1, 1), maxDays: 40);
+        var sidebar = new CalendarState(new DateOnly(2026, 12, 4)) { Months = 2 };
+        var shaded = new DateRange(new DateOnly(2026, 11, 20), new DateOnly(2027, 1, 10));
+        KeyEvent[] keys =
+        [
+            new(KeyCode.Enter), new(KeyCode.Right), new(KeyCode.Enter), new(KeyCode.Right), new(KeyCode.Down),
+            new(KeyCode.PageDown), new(KeyCode.Left), new(KeyCode.Escape), new(KeyCode.Enter), new(KeyCode.Up),
+            new(KeyCode.PageUp, modifiers: Modifiers.Shift), new(KeyCode.Enter), new(KeyCode.Enter), KeyEvent.Char('5'),
+            new(KeyCode.Backspace), KeyEvent.Char('z', Modifiers.Ctrl), KeyEvent.Char('y', Modifiers.Ctrl), new(KeyCode.Left),
+            new(KeyCode.Left), KeyEvent.Char(' '), new(KeyCode.Right), new(KeyCode.Down, modifiers: Modifiers.Alt), new(KeyCode.Escape),
+        ];
+        int picking = 0;
+
+        void Step(int i)
+        {
+            if (i % keys.Length == 0)
+            {
+                period.Value = december;   // the app resets it each round, so the undo history (grown once) stays bounded
+            }
+
+            period.Handle(keys[i % keys.Length]);
+            sidebar.Handle(new KeyEvent(i % 2 == 0 ? KeyCode.Right : KeyCode.PageDown));
+            if (period.IsOpen && i % 3 == 0)
+            {
+                Rect days = period.Calendar.Area;
+                var kind = (i / 3 % 3) switch { 0 => MouseKind.Down, 1 => MouseKind.Drag, _ => MouseKind.Up };
+                period.HandleMouse(new MouseEvent(kind, MouseButton.Left, days.X + i % 42, days.Y + 2 + i % 6, Modifiers.None));
+            }
+
+            if (i % 89 == 0)
+            {
+                period.Insert("2026-12-01 – 2026-12-31");
+            }
+
+            if (i % 97 == 0)
+            {
+                period.Commit();
+            }
+
+            CellBuffer frame = terminal.BeginFrame();
+            var input = new DateRangeInput
+            {
+                Focused = true,
+                InvalidStyle = new Style(Color.Red, default),
+                Placeholder = "yyyy-mm-dd",
+                Calendar = new Calendar { Today = new DateOnly(2026, 11, 30), RangeStyle = new Style(default, Color.Blue) },
+                Popup = new Popup { Shadow = true },
+            };
+            var field = new Rect(2, 20, 28, 1);
+            input.Render(field, frame, ref period);
+            frame.Render(new Calendar { Range = shaded, Today = new DateOnly(2026, 11, 30) }, new Rect(60, 2, 42, 8), ref sidebar);
+            input.RenderPopup(field, frame, ref period);
+            picking += period.IsPicking ? 1 : 0;
+            terminal.Present();
+        }
+
+        for (int i = 0; i < 2000; i++)
+        {
+            Step(i);
+        }
+
+        picking = 0;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.True(picking > 100, $"{picking} frames picking");
+    }
+
+    [Fact]
     public void Split_panes_drawn_dragged_and_nudged_allocate_nothing()
     {
         var tty = new NullTty(120, 40);

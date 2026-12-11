@@ -10,31 +10,64 @@ public struct CalendarState
 {
     private DateOnly _selected;
     private DateOnly _month;
+    private int _extraMonths;   // Months - 1, so the default state shows one
 
     // The last render, for keys and the mouse.
     private DateOnly _min;
     private DateOnly _max;
     private DayOfWeek _firstDay;
+    private bool _narrow;       // drawn with one month for want of room
 
     public CalendarState(DateOnly selected) => Selected = selected;
 
-    /// <summary>The selected day. Setting it shows its month.</summary>
+    /// <summary>
+    /// The selected day. Setting it shows its month: when that month isn't on screen, the months scroll so it's the
+    /// last one shown (or the first, going back).
+    /// </summary>
     public DateOnly Selected
     {
         readonly get => _selected;
         set
         {
             _selected = value;
-            _month = FirstOfMonth(value);
+            DateOnly month = FirstOfMonth(value);
+            if (month < _month)
+            {
+                _month = month;
+            }
+            else if (month > LastShown)
+            {
+                _month = AddMonths(month, 1 - Shown);
+            }
         }
     }
 
-    /// <summary>The month on screen (the day is ignored: it's kept as the 1st).</summary>
+    /// <summary>The month on screen, the first of them with two (the day is ignored: it's kept as the 1st).</summary>
     public DateOnly Month
     {
         readonly get => _month;
         set => _month = FirstOfMonth(value);
     }
+
+    /// <summary>
+    /// How many months are drawn side by side: 1 (the default) or 2. Moving the selection past the last one shown
+    /// scrolls by a month, and before the first scrolls back. The calendar draws one when its area is too narrow.
+    /// </summary>
+    public int Months
+    {
+        readonly get => _extraMonths + 1;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 2);
+            _extraMonths = value - 1;
+        }
+    }
+
+    /// <summary>The months on screen: <see cref="Months"/>, or one when the last render had no room for two.</summary>
+    internal readonly int Shown => _narrow ? 1 : _extraMonths + 1;
+
+    private readonly DateOnly LastShown => AddMonths(_month, Shown - 1);
 
     /// <summary>Where the calendar was last drawn (its header, weekdays and weeks), for mouse hit-testing.</summary>
     public Rect Area { get; private set; }
@@ -94,7 +127,7 @@ public struct CalendarState
             {
                 Month = AddMonths(_month, -1);
             }
-            else if (ev.X == Area.X + Calendar.Size.Width - 1)
+            else if (ev.X == Area.X + Calendar.SizeFor(Shown).Width - 1)
             {
                 Month = AddMonths(_month, 1);
             }
@@ -110,20 +143,54 @@ public struct CalendarState
         return true;
     }
 
-    /// <summary>The day drawn at a cell on the last render (the column after a day's digits counts too), or null.</summary>
+    /// <summary>
+    /// The day drawn at a cell on the last render (the column after a day's digits counts too), or null: the
+    /// header, the weekdays, the gap between two months, or a cell left blank.
+    /// </summary>
     public readonly DateOnly? DayAt(int x, int y)
     {
         int row = y - Area.Y - 2;
         int column = x - Area.X;
-        if (!Area.Contains(x, y) || row < 0 || row >= 6 || column < 0 || column >= Calendar.Size.Width)
+        int width = Calendar.Size.Width;
+        if (!Area.Contains(x, y) || row < 0 || row >= 6 || column < 0 || column >= Calendar.SizeFor(Shown).Width)
         {
             return null;
         }
 
+        DateOnly month = _month;
+        if (column >= width)
+        {
+            column -= width + Calendar.MonthGap;
+            month = AddMonths(_month, 1);
+            if (column < 0 || month == _month)
+            {
+                return null;   // the gap, or no month after December 9999
+            }
+        }
+
         int index = row * 7 + Math.Min(column / 3, 6);
-        int day = GridStart(_month, _firstDay).DayNumber + index;
-        return day <= DateOnly.MaxValue.DayNumber ? DateOnly.FromDayNumber(day) : null;
+        int number = GridStart(month, _firstDay).DayNumber + index;
+        if (number > DateOnly.MaxValue.DayNumber)
+        {
+            return null;
+        }
+
+        var day = DateOnly.FromDayNumber(number);
+        return IsHidden(day, month, _month, LastShown) ? null : day;
     }
+
+    /// <summary>
+    /// A day of the months around <paramref name="month"/> that another month on screen shows: with two months,
+    /// the first one's last days and the second one's first days are drawn only once, in their own month.
+    /// </summary>
+    internal static bool IsHidden(DateOnly day, DateOnly month, DateOnly first, DateOnly last)
+    {
+        DateOnly own = FirstOfMonth(day);
+        return own != month && own >= first && own <= last;
+    }
+
+    /// <summary>Moves the selection without scrolling the months (a drag over the days on screen).</summary>
+    internal void Point(DateOnly day) => _selected = day;
 
     /// <summary>The limits keys keep to before the first render (a popup that has just opened).</summary>
     internal void Limit(DateOnly min, DateOnly max)
@@ -132,12 +199,13 @@ public struct CalendarState
         _max = max;
     }
 
-    internal void Rendered(Rect area, DateOnly min, DateOnly max, DayOfWeek firstDay)
+    internal void Rendered(Rect area, DateOnly min, DateOnly max, DayOfWeek firstDay, int months)
     {
         Area = area;
         _min = min;
         _max = max;
         _firstDay = firstDay;
+        _narrow = months < Months;
     }
 
     private readonly DateOnly Clamp(DateOnly day)
@@ -172,7 +240,9 @@ public struct CalendarState
 
 /// <summary>
 /// A month as a grid, <see cref="Size"/> (20 × 8) at the top left of its area: the month and year between ‹ and ›,
-/// the weekdays, then six weeks with the days of the months around it in <see cref="OutsideStyle"/>.
+/// the weekdays, then six weeks with the days of the months around it in <see cref="OutsideStyle"/>. With
+/// <see cref="CalendarState.Months"/> = 2 and room for <see cref="SizeFor"/>(2), two months side by side, ‹ over the
+/// first and › over the second. A <see cref="Range"/> is shaded with <see cref="RangeStyle"/>.
 /// <code>
 /// var due = new CalendarState(new DateOnly(2026, 12, 4));            // state, kept across frames
 /// frame.Render(new Calendar { Today = today, SelectedStyle = accent }, area, ref due);
@@ -184,12 +254,23 @@ public struct CalendarState
 /// </summary>
 public readonly ref struct Calendar : IStatefulWidget<CalendarState>
 {
+    /// <summary>Blank columns between two months.</summary>
+    internal const int MonthGap = 2;
+
     public Calendar()
     {
     }
 
     /// <summary>The cells a calendar takes: 7 days of 2 columns with 1 between, and a header, the weekdays and 6 weeks.</summary>
     public static Size Size => new(20, 8);
+
+    /// <summary>The cells <paramref name="months"/> (1 or 2) months take side by side: 20 × 8, or 42 × 8 with two blank columns between.</summary>
+    public static Size SizeFor(int months)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(months, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(months, 2);
+        return new Size(months * Size.Width + (months - 1) * MonthGap, Size.Height);
+    }
 
     public DayOfWeek FirstDayOfWeek { get; init; } = DayOfWeek.Monday;
 
@@ -202,6 +283,12 @@ public readonly ref struct Calendar : IStatefulWidget<CalendarState>
     /// <summary>The last day that can be picked; days after it use <see cref="DisabledStyle"/>. Default: no limit.</summary>
     public DateOnly MaxDate { get; init; }
 
+    /// <summary>
+    /// Days shaded with <see cref="RangeStyle"/>, its first and last in <see cref="SelectedStyle"/>; null for none. The
+    /// calendar keeps no range of its own: pass it each frame (e.g. a report's period in a sidebar).
+    /// </summary>
+    public DateRange? Range { get; init; }
+
     /// <summary>Month and day names (the shortest ones for the weekdays).</summary>
     public DateTimeFormatInfo Format { get; init; } = DateTimeFormatInfo.InvariantInfo;
 
@@ -213,8 +300,11 @@ public readonly ref struct Calendar : IStatefulWidget<CalendarState>
 
     public Style WeekdayStyle { get; init; }
 
-    /// <summary>Layered over the selected day.</summary>
+    /// <summary>Layered over the selected day, and over the ends of <see cref="Range"/>.</summary>
     public Style SelectedStyle { get; init; } = new(Color.Default, Color.Default, Attr.Reverse);
+
+    /// <summary>Layered over the days of <see cref="Range"/> and the gaps between them; bold by default.</summary>
+    public Style RangeStyle { get; init; } = new(Color.Default, Color.Default, Attr.Bold);
 
     /// <summary>Layered over today.</summary>
     public Style TodayStyle { get; init; } = new(Color.Default, Color.Default, Attr.Underline);
@@ -227,17 +317,34 @@ public readonly ref struct Calendar : IStatefulWidget<CalendarState>
 
     public void Render(Rect area, CellBuffer buffer, ref CalendarState state)
     {
-        Size size = Size;
-        Rect box = new Rect(area.X, area.Y, size.Width, size.Height).Intersect(area).Intersect(buffer.Area);
+        Rect two = Clip(area, buffer, SizeFor(2));
+        int months = state.Months == 2 && two.Width == SizeFor(2).Width ? 2 : 1;
+        Rect box = months == 2 ? two : Clip(area, buffer, Size);
         DateOnly max = MaxDate == default ? DateOnly.MaxValue : MaxDate;
-        state.Rendered(box, MinDate, max, FirstDayOfWeek);
+        state.Rendered(box, MinDate, max, FirstDayOfWeek, months);
         if (box.IsEmpty)
         {
             return;
         }
 
         buffer.Erase(box, Style);
-        RenderHeader(buffer, box, state.Month);
+        DateOnly first = state.Month;
+        DateOnly last = months == 2 ? CalendarState.AddMonths(first, 1) : first;
+        RenderMonth(buffer, box, first, state.Selected, first, last, max, back: true, forward: months == 1);
+        if (last != first)   // no month after December 9999
+        {
+            var right = new Rect(box.X + Size.Width + MonthGap, box.Y, Size.Width, box.Height);
+            RenderMonth(buffer, right, last, state.Selected, first, last, max, back: false, forward: true);
+        }
+    }
+
+    private static Rect Clip(Rect area, CellBuffer buffer, Size size) =>
+        new Rect(area.X, area.Y, size.Width, size.Height).Intersect(area).Intersect(buffer.Area);
+
+    /// <summary>One month's header, weekdays and weeks in <paramref name="box"/>, with the months shown <paramref name="first"/>..<paramref name="last"/>.</summary>
+    private void RenderMonth(CellBuffer buffer, Rect box, DateOnly month, DateOnly selected, DateOnly first, DateOnly last, DateOnly max, bool back, bool forward)
+    {
+        RenderHeader(buffer, box, month, back, forward);
 
         // Weekday names, starting on the first day of the week.
         for (int i = 0; i < 7 && box.Height > 1; i++)
@@ -247,22 +354,38 @@ public readonly ref struct Calendar : IStatefulWidget<CalendarState>
             buffer.SetString(x, box.Y + 1, Format.GetShortestDayName(day), Style.Patch(WeekdayStyle), Math.Min(2, box.Right - x));
         }
 
-        DateOnly month = state.Month;
-        int first = CalendarState.GridStart(month, FirstDayOfWeek).DayNumber;
+        int start = CalendarState.GridStart(month, FirstDayOfWeek).DayNumber;
+        DateRange range = Range.GetValueOrDefault();
+        bool ranged = Range.HasValue;
         for (int i = 0; i < 42; i++)
         {
             int y = box.Y + 2 + i / 7;
             int x = box.X + i % 7 * 3;
-            if (y >= box.Bottom || first + i > DateOnly.MaxValue.DayNumber)
+            if (y >= box.Bottom || start + i > DateOnly.MaxValue.DayNumber)
             {
                 break;
             }
 
-            var day = DateOnly.FromDayNumber(first + i);
+            var day = DateOnly.FromDayNumber(start + i);
+            if (CalendarState.IsHidden(day, month, first, last))
+            {
+                continue;   // drawn in its own month
+            }
+
             Style style = day.Month == month.Month && day.Year == month.Year ? Style : Style.Patch(OutsideStyle);
             if (day < MinDate || day > max)
             {
                 style = style.Patch(DisabledStyle);
+            }
+
+            if (ranged && range.Contains(day))
+            {
+                style = style.Patch(RangeStyle);
+                if (day != range.End && i % 7 != 6 && x + 2 < box.Right
+                    && !CalendarState.IsHidden(day.AddDays(1), month, first, last))
+                {
+                    buffer.SetString(x + 2, y, " ", Style.Patch(RangeStyle), 1);   // the band runs on to the next day
+                }
             }
 
             if (day == Today && Today != default)
@@ -270,7 +393,7 @@ public readonly ref struct Calendar : IStatefulWidget<CalendarState>
                 style = style.Patch(TodayStyle);
             }
 
-            if (day == state.Selected)
+            if (day == selected || (ranged && (day == range.Start || day == range.End)))
             {
                 style = style.Patch(SelectedStyle);
             }
@@ -279,8 +402,8 @@ public readonly ref struct Calendar : IStatefulWidget<CalendarState>
         }
     }
 
-    /// <summary>"‹   December 2026  ›": the month and year centered between the arrows.</summary>
-    private void RenderHeader(CellBuffer buffer, Rect box, DateOnly month)
+    /// <summary>"‹   December 2026  ›": the month and year centered between the arrows (each one drawn if asked for).</summary>
+    private void RenderHeader(CellBuffer buffer, Rect box, DateOnly month, bool back, bool forward)
     {
         Style style = Style.Patch(HeaderStyle);
         Span<char> title = stackalloc char[48];
@@ -294,9 +417,13 @@ public readonly ref struct Calendar : IStatefulWidget<CalendarState>
         int width = Size.Width;
         int titleWidth = Math.Min(TextWidth.Of(title[..length]), width - 4);
         int x = box.X + (width - titleWidth) / 2;
-        buffer.SetString(box.X, box.Y, "‹", style, box.Width);
+        if (back)
+        {
+            buffer.SetString(box.X, box.Y, "‹", style, box.Width);
+        }
+
         buffer.SetString(x, box.Y, title[..length], style, Math.Min(titleWidth, box.Right - x));
-        if (box.Width == width)
+        if (forward && box.Width == width)
         {
             buffer.SetString(box.Right - 1, box.Y, "›", style, 1);
         }
