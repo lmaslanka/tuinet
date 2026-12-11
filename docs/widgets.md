@@ -30,6 +30,7 @@ owns and passes in. Run `./run gallery` to see every widget next to the code tha
 | `NumberInput` | `NumberInputState` | An int in a text box: digits only, ↑/↓ steps, invalid text flagged until `Commit` |
 | `Calendar` | `CalendarState` | A month grid: header with ‹ ›, weekdays, six weeks; today, selected, outside and disabled styles; keys, click and wheel |
 | `DateInput` | `DateInputState` | A date typed in a pattern or picked from a calendar popup; invalid text flagged until `Commit`; empty is no date |
+| `TimeInput` | `TimeInputState` | A time of day typed as people do (`1900`, `7`, `9:30`) and shown as `HH:mm`; ↑/↓ steps, invalid text flagged until `Commit` |
 | `Button` | | Padded label with idle and focused styles |
 | `ProgressBar` | | Eighth-block precision, custom fill/empty glyphs (segmented meters) |
 | `Sparkline` | | Values over time in eighth-block columns, several rows tall, newest on the right; draws a ring buffer's two halves without a copy |
@@ -366,6 +367,46 @@ due month under the details on a tall enough screen.
 
 `Calendar` shares its name with `System.Globalization.Calendar`. In a file that imports both namespaces, add
 `using Calendar = Tuinet.Widgets.Calendar;`.
+
+### Times of day
+
+`TimeInput` is a field for a time of day: a due time, a meeting start, a shift's end. There's no picker; it reads
+the time the way people type it in a hurry and shows it back as `HH:mm` (24-hour). Pair it with a `DateInput` and
+join the two with `date.ToDateTime(time)`.
+
+```csharp
+var at = new TimeInputState(item.DueTime, step: 15);   // state, kept across frames: null is "no time"
+frame.Render(new TimeInput
+{
+    Focused = focus.Is(9),
+    InvalidStyle = new Style(Color.Red, default),
+    Placeholder = "hh:mm",
+}, timeArea, ref at);
+
+// input
+if (ev.Kind == EventKind.Mouse && at.HandleMouse(ev.Mouse)) return;     // caret, drag selects, the wheel steps
+if (ev.Kind == EventKind.Key && focus.Is(9) && at.Handle(ev.Key)) return;   // digits, ':', ↑/↓, Enter writes HH:mm
+if (ev.Kind == EventKind.Paste && focus.Is(9)) at.Insert(ev.Paste);
+// when focus leaves: at.Commit();
+```
+
+| Typed | Time |
+|---|---|
+| `19:00`, `7:05`, `07:5` | Hours before the `:`, minutes after it: 19:00, 07:05, 07:05 |
+| `7`, `19` | 1–2 digits are the hours: 07:00, 19:00 |
+| `930`, `0700`, `1900` | 3 digits are `H` + `mm`, 4 are `HH` + `mm`: 09:30, 07:00, 19:00 |
+| `00000405` | More than 4 digits: the last 4 count, 04:05 |
+| `2400`, `0760`, `1:2:3` | Not a time: `InvalidStyle`, and `Value` keeps the last valid time |
+| (empty) | No time: `Value` is null, and valid |
+
+Like the number and date inputs it's a `TextInputState` underneath that takes only digits and `:`, and `Value`
+follows the text on every keystroke. Typing never rewrites the text (`1` doesn't become `01:00` before you type the
+`9`): Enter on a valid time and `Commit()` write it as `HH:mm`, as one undo step, and `Commit()` puts invalid text
+back to `Value`. ↑/↓ step by `Step` minutes and PageUp/PageDown by an hour, from `Value` (or `Min` without one), and
+stop at `Min`..`Max` (default 00:00..23:59) rather than wrap past midnight. The library never reads the clock and has
+no time zones: `TimeOnly` is a wall-clock time, and anything else is the app's job. The showcase's items can have a
+due time beside the due date: the table shows `Dec 14 17:00`, and an item is overdue once its date and time have
+passed.
 
 ### Multi-line text
 

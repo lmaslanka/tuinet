@@ -39,6 +39,11 @@ every public API change is recorded in `src/Tuinet/PublicAPI.*.txt`.
   popup that opens with Enter, Alt+↓ or a click on ▾, placed below the field or above it. Built on `TextInputState`:
   only the pattern's characters go in, empty text is a valid "no date", invalid text shows `InvalidStyle` while
   `Value` keeps the last valid date, and `Commit` puts it back.
+- `TimeInput` and `TimeInputState`: a time of day typed the way people type it (`19:00`, `7`, `930`, `1900`) and
+  written as `HH:mm` by Enter or `Commit`, never while typing. Built on `TextInputState`: only digits and `:` go in,
+  empty text is a valid "no time", invalid text shows `InvalidStyle` while `Value` keeps the last valid time, and
+  `Commit` puts it back. ↑/↓ and the wheel step by `Step` minutes, PageUp/PageDown by an hour, within `Min`..`Max`
+  and never past midnight. Typing allocates nothing.
 - Showcase: saving and copying show toasts (replacing the message under the details panel), and the progress
   dialog runs a background job that posts its result for a success or error toast.
 - Showcase: the bottom row is a `StatusBar` (page, item count, last frame time) with `KeyHints` beside it; clicking
@@ -51,6 +56,14 @@ every public API change is recorded in `src/Tuinet/PublicAPI.*.txt`.
 - Showcase: items have an optional due date. The table has a due column (red when overdue, dropped first when
   narrow, sortable), the details panel says how far off it is and shows the due month on a tall screen, and the edit
   dialog sets it with a `DateInput`. The app takes today's date, so tests and screenshots use a fixed one.
+- Showcase: items can have a due time beside the due date, set with a `TimeInput` in the edit dialog (a time without
+  a date is cleared on save, with a toast). The table shows `Dec 14 17:00`, an item is overdue once its date and time
+  have passed, and on the day the details panel says "in 3 h" or "2 h overdue". The app takes the current time
+  instead of today's date, so tests and screenshots use a fixed `DemoNow`.
+
+### Fixed
+- `TextInputState.Clear()`, and `Set` with empty text (on `TextAreaState` too), left the cached `Text` string and
+  `Version` as they were, so `Text` still returned the old text.
 
 ## [0.1.0] - 2026-10-14
 

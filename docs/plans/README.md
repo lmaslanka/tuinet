@@ -49,7 +49,7 @@ purpose and won't be planned: dates and times stay wall-clock values, and any zo
 | # | Plan | Type | Effort | Priority |
 |---|---|---|---|---|
 | 19d | [Date range input](19d-date-range.md) | missing | M–L | 2 |
-| 19e | [Time of day input](19e-time-input.md) | missing | S–M | 1 |
+| 19e | [Time of day input](19e-time-input.md) ✅ done | missing | S–M | 1 |
 
 Ground rules for every plan: 0 bytes allocated per steady-state frame, bytes written per frame as a
 product metric, AOT/trim clean, stateless `readonly ref struct` widgets with app-owned state, and no

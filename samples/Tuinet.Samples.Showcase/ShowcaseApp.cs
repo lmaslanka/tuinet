@@ -57,11 +57,13 @@ public sealed class ShowcaseApp : IApp
 
     private readonly CommandPalette _palette;
 
-    /// <param name="today">The day overdue is counted from; default <see cref="DemoToday"/>, so tests and screenshots
-    /// stay the same from day to day. Program.cs passes the real date.</param>
-    public ShowcaseApp(DateOnly? today = null)
+    /// <param name="now">The time overdue is judged by, on the day the sample items are due around; default
+    /// <see cref="DemoNow"/>, so tests and screenshots stay the same from day to day. Program.cs passes the real local
+    /// time.</param>
+    public ShowcaseApp(DateTime? now = null)
     {
-        Today = today ?? DemoToday;
+        Now = now ?? DemoNow;
+        Today = DateOnly.FromDateTime(Now);
         _items = Item.Samples(Today);
         Command[] commands =
         [
@@ -96,11 +98,17 @@ public sealed class ShowcaseApp : IApp
 
     public IReadOnlyList<Item> Items => _items;
 
-    /// <summary>The day the sample items are due around, and overdue counts from.</summary>
+    /// <summary>The day the sample items are due around: <see cref="Now"/>'s date.</summary>
     public DateOnly Today { get; }
+
+    /// <summary>The time overdue is judged by: an item is overdue once its date and time have passed.</summary>
+    public DateTime Now { get; }
 
     /// <summary>The fixed "today" of tests and screenshots.</summary>
     public static readonly DateOnly DemoToday = new(2026, 11, 30);
+
+    /// <summary>The fixed "now" of tests and screenshots: 14:00 on <see cref="DemoToday"/>.</summary>
+    public static readonly DateTime DemoNow = DemoToday.ToDateTime(new TimeOnly(14, 0));
     public int Selected => _list.Selected;
     public int Page => _tabs.Selected;
 
@@ -231,6 +239,11 @@ public sealed class ShowcaseApp : IApp
                 if (result == DialogResult.Saved)
                 {
                     _toasts.Show($"saved · {_items[_list.Selected].Name}", ToastKind.Success, nowMs);
+                    if (_edit.DroppedTime)
+                    {
+                        _toasts.Show("time cleared · it needs a due date", ToastKind.Warning, nowMs);
+                    }
+
                     _tree.Invalidate();   // the kind or priority may have changed: the item moves to another group
                 }
 
@@ -587,7 +600,7 @@ public sealed class ShowcaseApp : IApp
                 2 => a.Kind.CompareTo(b.Kind),
                 3 => a.Priority.CompareTo(b.Priority),
                 4 => string.Compare(a.Owner, b.Owner, StringComparison.OrdinalIgnoreCase),
-                5 => (a.Due ?? DateOnly.MaxValue).CompareTo(b.Due ?? DateOnly.MaxValue),   // no date last
+                5 => DueKey(a).CompareTo(DueKey(b)),   // no date last
                 _ => 0,
             };
             order = order != 0 ? order : a.Number.CompareTo(b.Number);
@@ -596,6 +609,10 @@ public sealed class ShowcaseApp : IApp
         _list.Selected = Array.IndexOf(_items, selected);
         _tree.Invalidate();   // items keep the list's order inside their groups
     }
+
+    /// <summary>When an item is due, for sorting: a date without a time at the end of its day, no date after all.</summary>
+    private static DateTime DueKey(Item item) =>
+        item.Due is DateOnly due ? due.ToDateTime(item.DueTime ?? TimeOnly.MaxValue) : DateTime.MaxValue;
 
     public void Render(CellBuffer buffer, long nowMs)
     {
@@ -864,7 +881,7 @@ public sealed class ShowcaseApp : IApp
 
     /// <summary>The item table for an area <paramref name="width"/> wide; render and header clicks use the same one.</summary>
     private Table<ItemRows> ItemTable(int width) =>
-        new(new ItemRows(_items, Today), ItemColumns.AsSpan(0, FittingColumns(width - 2)))   // the highlight symbol and the scrollbar
+        new(new ItemRows(_items, Now), ItemColumns.AsSpan(0, FittingColumns(width - 2)))   // the highlight symbol and the scrollbar
         {
             HeaderStyle = Theme.Heading(Theme.Muted),
             HeaderSeparator = true,
@@ -914,14 +931,18 @@ public sealed class ShowcaseApp : IApp
                 Style = Theme.Dim,
                 HeaderStyle = Theme.Heading(Theme.Muted),
                 WeekdayStyle = Theme.Faded,
-                SelectedStyle = new Style(Theme.Bg, due < Today ? Theme.Coral : Theme.Green, Attr.Bold),
+                SelectedStyle = new Style(Theme.Bg, item.IsOverdue(Now) ? Theme.Coral : Theme.Green, Attr.Bold),
                 TodayStyle = Theme.Heading(Theme.Amber),
                 OutsideStyle = Theme.Faded,
             }, new Rect(area.X, y, Calendar.Size.Width, Calendar.Size.Height), ref month);
         }
     }
 
-    /// <summary>"5 · DUE", then "Dec 04  ·  in 4 days", "today" or "3 days overdue" (red), or a dash; the year when it isn't this one.</summary>
+    /// <summary>
+    /// "5 · DUE", then "Dec 04  ·  in 4 days", "today" or "3 days overdue" (red), or a dash; the year when it isn't this
+    /// one. A due time follows the date, and on its day the line counts the hours: "Nov 30 17:00  ·  in 3 h",
+    /// "in 40 min" or "2 h overdue" (whole hours from an hour up).
+    /// </summary>
     private int Due(CellBuffer buffer, Rect area, int y, Item item)
     {
         buffer.SetString(area.X, y, "5 · DUE", Theme.Heading(Theme.Blue), area.Width);
@@ -931,22 +952,47 @@ public sealed class ShowcaseApp : IApp
             return y + 3;
         }
 
-        Span<char> text = stackalloc char[40];
-        due.TryFormat(text, out int length, due.Year == Today.Year ? "MMM dd" : "MMM dd yyyy", System.Globalization.CultureInfo.InvariantCulture);
-        int days = due.DayNumber - Today.DayNumber;
-        var line = new SpanText(text[length..]).Append("  ·  ");
-        line = days switch
+        Span<char> text = stackalloc char[48];
+        var line = new SpanText(text).Append(due, due.Year == Today.Year ? "MMM dd" : "MMM dd yyyy");
+        if (item.DueTime is TimeOnly time)
         {
-            0 => line.Append("today"),
-            1 => line.Append("tomorrow"),
-            > 1 => line.Append("in ").Append(days).Append(" days"),
-            -1 => line.Append("1 day overdue"),
-            _ => line.Append(-days).Append(" days overdue"),
-        };
-        length += line.Text.Length;
-        buffer.SetString(area.X, y + 1, text[..length], days < 0 ? Theme.Accent(Theme.Coral) : Theme.Body, area.Width, Overflow.Ellipsis);
+            line = line.Append(' ').Append(time, "HH:mm");
+        }
+
+        line = line.Append("  ·  ");
+        int days = due.DayNumber - Today.DayNumber;
+        bool overdue = item.IsOverdue(Now);
+        if (days == 0 && item.DueTime is TimeOnly at)
+        {
+            TimeSpan left = due.ToDateTime(at) - Now;
+            if (overdue)
+            {
+                line = Duration(line, Math.Max(1, (int)-left.TotalMinutes)).Append(" overdue");
+            }
+            else
+            {
+                line = left > TimeSpan.Zero ? Duration(line.Append("in "), (int)Math.Ceiling(left.TotalMinutes)) : line.Append("now");
+            }
+        }
+        else
+        {
+            line = days switch
+            {
+                0 => line.Append("today"),
+                1 => line.Append("tomorrow"),
+                > 1 => line.Append("in ").Append(days).Append(" days"),
+                -1 => line.Append("1 day overdue"),
+                _ => line.Append(-days).Append(" days overdue"),
+            };
+        }
+
+        buffer.SetString(area.X, y + 1, line.Text, overdue ? Theme.Accent(Theme.Coral) : Theme.Body, area.Width, Overflow.Ellipsis);
         return y + 3;
     }
+
+    /// <summary>"45 min", or from an hour up the whole hours: "3 h".</summary>
+    private static SpanText Duration(SpanText line, int minutes) =>
+        minutes < 60 ? line.Append(minutes).Append(" min") : line.Append(minutes / 60).Append(" h");
 
     private static int Field(CellBuffer buffer, Rect area, int y, ReadOnlySpan<char> label, Color color, ReadOnlySpan<char> value, Style valueStyle)
     {
@@ -1043,7 +1089,7 @@ public sealed class ShowcaseApp : IApp
         new("kind", Constraint.Length(7)),
         new("priority", Constraint.Length(10)),
         new("owner", Constraint.Length(9)),
-        new("due", Constraint.Length(6)),      // the first to go on a narrow screen
+        new("due", Constraint.Length(12)),     // "Dec 14 17:00"; the first to go on a narrow screen
     ];
 
     /// <summary>How many leading columns fit at their set widths: narrow screens drop whole columns from the end.</summary>
@@ -1063,7 +1109,7 @@ public sealed class ShowcaseApp : IApp
     }
 
     /// <summary>Columns of <see cref="ItemColumns"/>; disabled items are dimmed, overdue dates are red.</summary>
-    private readonly struct ItemRows(Item[] items, DateOnly today) : ITableSource
+    private readonly struct ItemRows(Item[] items, DateTime now) : ITableSource
     {
         public int RowCount => items.Length;
 
@@ -1097,9 +1143,14 @@ public sealed class ShowcaseApp : IApp
                         return "—";
                     }
 
-                    style = due < today ? Theme.Accent(Theme.Coral) : Theme.Dim;
-                    due.TryFormat(scratch, out written, "MMM dd", System.Globalization.CultureInfo.InvariantCulture);
-                    return scratch[..written];
+                    style = item.IsOverdue(now) ? Theme.Accent(Theme.Coral) : Theme.Dim;
+                    var text = new SpanText(scratch).Append(due, "MMM dd");
+                    if (item.DueTime is TimeOnly time)
+                    {
+                        text = text.Append(' ').Append(time, "HH:mm");
+                    }
+
+                    return scratch[..text.Text.Length];
             }
         }
     }

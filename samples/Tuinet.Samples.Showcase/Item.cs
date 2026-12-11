@@ -27,10 +27,23 @@ public sealed class Item
     /// <summary>When it should be done, or null for no date.</summary>
     public DateOnly? Due { get; set; }
 
+    /// <summary>The time of day it's due on <see cref="Due"/>, or null for any time that day. Kept only with a date.</summary>
+    public TimeOnly? DueTime { get; set; }
+
     public bool Enabled { get; set; } = true;
     public bool Notify { get; set; }
 
-    /// <summary>The sample items, due around <paramref name="today"/>: a few overdue, a few without a date.</summary>
+    /// <summary>
+    /// Whether it's past due at <paramref name="now"/>: once its date and time have passed, or without a time, once its
+    /// day has.
+    /// </summary>
+    public bool IsOverdue(DateTime now) => Due is DateOnly due &&
+        (DueTime is TimeOnly time ? due.ToDateTime(time) < now : due < DateOnly.FromDateTime(now));
+
+    /// <summary>
+    /// The sample items, due around <paramref name="today"/>: a few overdue, a few without a date, and a few at a time of
+    /// day, two of them today (17:00 and 11:30, either side of the demo's 14:00).
+    /// </summary>
     public static Item[] Samples(DateOnly today)
     {
         (string Name, string Owner, string Description)[] rows =
@@ -70,7 +83,14 @@ public sealed class Item
                 Priority = (i * 7) % Priorities.Length,
                 Progress = i * 30 % 110,
                 Estimate = 2 + i * 7 % 30,
-                Due = i % 5 == 4 ? null : today.AddDays(i * 11 % 37 - 8),
+                Due = i % 5 == 4 ? null : today.AddDays(i is 12 or 15 ? 0 : i * 11 % 37 - 8),
+                DueTime = i switch
+                {
+                    2 or 12 => new TimeOnly(17, 0),
+                    7 => new TimeOnly(9, 30),
+                    15 => new TimeOnly(11, 30),
+                    _ => null,
+                },
                 Enabled = i % 6 != 5,
                 Notify = i % 3 == 0,
             };

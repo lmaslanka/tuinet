@@ -42,6 +42,7 @@ checkboxes), keep the `Rect` you rendered into and test it with `ev.Mouse.IsClic
 | `SplitState.HandleMouse(ev)` | A press on the divider starts a drag, a drag moves it within the minimums, a release anywhere ends it; motion sets `IsHovered` |
 | `CalendarState.HandleMouse(ev)` | Click a day to select it (out-of-range days are refused), ‹ › or the wheel to page the months; `DayAt(x, y)` for your own clicks |
 | `DateInputState.HandleMouse(ev)` | Click ▾ to open, a day to pick it, ‹ › and the wheel to page; a click outside closes; on the closed field the wheel moves the date |
+| `TimeInputState.HandleMouse(ev)` | Click places the caret (anywhere in the field), drag selects, the wheel steps by `Step` minutes |
 | `hints.HintAt(x, y, area)` | Key hint drawn at a cell when rendered into `area`, or -1 (separators too) |
 | `toasts.HandleMouse(ev)` | A click on a toast dismisses it (and is used, so it goes no further) |
 | `popup.Frame(area)` | The box without its shadow, for click-outside tests |
