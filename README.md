@@ -614,8 +614,11 @@ closes. ↑/↓ while closed are left for your focus ring.
 The calendar is 20 × 8 (`Calendar.Size`): the month between ‹ and ›, the weekdays from `FirstDayOfWeek`, and six weeks
 with the days around the month in `OutsideStyle`. Days outside `MinDate`..`MaxDate` use `DisabledStyle` and can't be
 picked. Month and day names come from `Format` (a `DateTimeFormatInfo`, invariant by default) without allocating.
-The showcase's items have a due date: a column in the table (red when overdue), a field in the edit dialog, and the
-due month under the details on a tall enough screen.
+With `CalendarState.Months = 2` it draws two months side by side, 42 × 8 (`Calendar.SizeFor(2)`), or one when the area
+is narrower than that; moving the cursor past the last month shown scrolls by a month. `Range` shades a `DateRange`
+in `RangeStyle`, its first and last day in `SelectedStyle`. The calendar keeps no range of its own: pass it each frame
+(a report's period beside the report, say). The showcase's items have a due date: a column in the table (red when
+overdue), a field in the edit dialog, and the due month under the details on a tall enough screen.
 
 `Calendar` shares its name with `System.Globalization.Calendar`. In a file that imports both namespaces, add
 `using Calendar = Tuinet.Widgets.Calendar;`.
@@ -659,6 +662,53 @@ stop at `Min`..`Max` (default 00:00..23:59) rather than wrap past midnight. The 
 no time zones: `TimeOnly` is a wall-clock time, and anything else is the app's job. The showcase's items can have a
 due time beside the due date: the table shows `Dec 14 17:00`, and an item is overdue once its date and time have
 passed.
+
+#### Date ranges
+
+`DateRangeInput` is a field for a span of days: a report's period, a filter, a booking. Its value is a `DateRange`,
+a value type with `Start` and `End` (both included), `Days` and `Contains(day)`. You type the two dates with a
+separator drawn between them, or open a calendar of two months side by side and pick the range there.
+
+```csharp
+var period = new DateRangeInputState(null, maxDays: 366);   // state, kept across frames: null is "no range"
+var input = new DateRangeInput
+{
+    Focused = focus.Is(3),
+    InvalidStyle = new Style(Color.Red, default),
+    Placeholder = "yyyy-mm-dd",
+    Calendar = new Calendar { Today = today, SelectedStyle = accent, RangeStyle = shaded },   // the popup's options
+    Popup = new Popup { Shadow = true },
+};
+
+input.Render(periodArea, frame, ref period);
+// … the rest of the form …
+input.RenderPopup(periodArea, frame, ref period);   // last, so the calendar sits on top
+
+// input
+if (ev.Kind == EventKind.Mouse && period.HandleMouse(ev.Mouse)) return;     // ▾, the start then the end, ‹ ›
+if (ev.Kind == EventKind.Key && focus.Is(3) && period.Handle(ev.Key)) return;   // typing; Enter or Alt+↓ opens
+if (ev.Kind == EventKind.Paste && focus.Is(3)) period.Insert(ev.Paste);       // "2026-12-01 – 2026-12-31" fills both
+// when focus leaves: period.Commit();
+```
+
+Each part is a `TextInputState` that takes what the pattern can contain, as in `DateInput`. ← and → cross the
+separator, and Backspace at the start of the end part deletes back into the start. A space in the start part jumps to
+the end part, and so does a whole date typed there. Each part shows `InvalidStyle` on its own; a start after the end, a
+day outside `MinDate`..`MaxDate` or more than `MaxDays` days marks both. Both parts empty is a valid "no range"
+(`Value` null), one part empty is not: open-ended ranges aren't supported. `Value` keeps the last valid range, and
+`Commit()` puts it back. Tab is your focus ring's; the parts aren't focus stops.
+
+Alt+↓, Enter on a valid range or a click on ▾ opens the calendar on the range's start, or on `Today` without one (one
+month when the screen is too narrow for two). The keys move as in `DateInput`'s calendar. The first Enter picks the
+start, and the range from it to the cursor is previewed in `RangeStyle`; the second Enter picks the end and closes. An
+end before the start swaps them, and a range longer than `MaxDays` is refused. Esc while picking drops the start, and
+the next Esc closes; Tab closes and is left for you. With the mouse, click the start and then the end, or drag from one
+day to the other; a click outside closes. Picking writes both parts as one undo step.
+
+The showcase filters its items by due date this way: `f`, or "Filter by due date…" in the menu and the palette, opens
+a dialog with a `DateRangeInput` of at most 366 days, where Enter applies the range (Alt+↓ opens the calendar). While
+the filter is on, the list and the groups show only the items due in it, the status bar says
+`due 2026-12-01 – 2026-12-31 · esc clears`, and the due month under the details shades it with `Calendar.Range`.
 
 #### Multi-line text
 
@@ -972,6 +1022,7 @@ checkboxes), keep the `Rect` you rendered into and test it with `ev.Mouse.IsClic
 | `SplitState.HandleMouse(ev)` | A press on the divider starts a drag, a drag moves it within the minimums, a release anywhere ends it; motion sets `IsHovered` |
 | `CalendarState.HandleMouse(ev)` | Click a day to select it (out-of-range days are refused), ‹ › or the wheel to page the months; `DayAt(x, y)` for your own clicks |
 | `DateInputState.HandleMouse(ev)` | Click ▾ to open, a day to pick it, ‹ › and the wheel to page; a click outside closes; on the closed field the wheel moves the date |
+| `DateRangeInputState.HandleMouse(ev)` | Click ▾ to open, a day for the start and one for the end (or drag from one to the other), ‹ › and the wheel to page; a click outside closes; on the closed field a click places the caret in a part and the wheel moves that end by a day |
 | `TimeInputState.HandleMouse(ev)` | Click places the caret (anywhere in the field), drag selects, the wheel steps by `Step` minutes |
 | `hints.HintAt(x, y, area)` | Key hint drawn at a cell when rendered into `area`, or -1 (separators too) |
 | `toasts.HandleMouse(ev)` | A click on a toast dismisses it (and is used, so it goes no further) |
@@ -982,7 +1033,8 @@ checkboxes), keep the `Rect` you rendered into and test it with `ev.Mouse.IsClic
 
 Widgets act on the press (`MouseKind.Down`), as most terminal apps do. The showcase uses all of these:
 click rows, double-click to edit, wheel-scroll the table, drag its scrollbar, drag the divider beside it, click a header to sort,
-click a tab or a key hint, click every control in the edit dialog, and click outside the progress dialog to close it.
+click a tab or a key hint, click every control in the edit dialog, pick a due filter's range in its calendar, and click
+outside the progress dialog to close it.
 
 | `TerminalOptions` | Default | |
 |---|---|---|
@@ -1221,8 +1273,9 @@ public void Key_in_frame_out()
 | `RadioGroup` | `RadioState` | One of a few options, all visible, vertical or on one row; arrows pick without wrapping, digits, click |
 | `Slider` | `SliderState` | An int along a range: fill, thumb, optional value and suffix; keys step, click and drag set it |
 | `NumberInput` | `NumberInputState` | An int in a text box: digits only, ↑/↓ steps, invalid text flagged until `Commit` |
-| `Calendar` | `CalendarState` | A month grid: header with ‹ ›, weekdays, six weeks; today, selected, outside and disabled styles; keys, click and wheel |
+| `Calendar` | `CalendarState` | A month grid, or two side by side: header with ‹ ›, weekdays, six weeks; today, selected, outside and disabled styles, a shaded `Range`; keys, click and wheel |
 | `DateInput` | `DateInputState` | A date typed in a pattern or picked from a calendar popup; invalid text flagged until `Commit`; empty is no date |
+| `DateRangeInput` | `DateRangeInputState` | A `DateRange` (a value type: `Start`, `End`, `Days`, `Contains`) typed as two dates or picked from a two-month popup; each part flagged on its own; empty is no range |
 | `TimeInput` | `TimeInputState` | A time of day typed as people do (`1900`, `7`, `9:30`) and shown as `HH:mm`; ↑/↓ steps, invalid text flagged until `Commit` |
 | `Button` | | Padded label with idle and focused styles |
 | `ProgressBar` | | Eighth-block precision, custom fill/empty glyphs (segmented meters) |
@@ -1381,7 +1434,7 @@ For a pre-release, tag `vx.y.z-rc.1` and skip steps 2 and 3. Its notes come from
 
 ```
 src/Tuinet/                      the library
-  Widgets/                       Block, Popup, SplitPane, Menu, Tabs, KeyHints, StatusBar, Toasts, Paragraph, ListView, Table, TreeView, Scrollbar, TextInput, TextArea, Dropdown, Checkbox, RadioGroup, Slider, NumberInput, Calendar, DateInput, TimeInput, Button, ProgressBar, Sparkline, BarChart
+  Widgets/                       Block, Popup, SplitPane, Menu, Tabs, KeyHints, StatusBar, Toasts, Paragraph, ListView, Table, TreeView, Scrollbar, TextInput, TextArea, Dropdown, Checkbox, RadioGroup, Slider, NumberInput, Calendar, DateInput, DateRangeInput, TimeInput, Button, ProgressBar, Sparkline, BarChart
   Internal/                      renderer, VT parser, width tables, crash guard
   Platform/                      Unix and Windows backends
   Testing/                       TestTty

@@ -5,12 +5,14 @@ namespace Tuinet.Samples.Showcase;
 /// <summary>
 /// Main screen: a tabbed panel (the 20-item list, stats, the items as a tree of groups) beside a details panel, with a
 /// divider to drag between them, plus the edit and progress dialogs, a context menu on the rows and a command palette
-/// over every action. An <see cref="IApp"/>, so tests drive it with Tuinet.Testing's <c>TestTerminal</c>; Program.cs
+/// over every action, and a due date filter (a <see cref="DateRangeInput"/> in a small dialog). An <see cref="IApp"/>, so tests drive it with Tuinet.Testing's <c>TestTerminal</c>; Program.cs
 /// wraps it to reach the terminal.
 /// </summary>
 public sealed class ShowcaseApp : IApp
 {
     private readonly Item[] _items;
+    private Item[] _shown;       // what the list and the groups show: _items, or those due in _filter, in the same order
+    private DateRange? _filter;
     private ListState _list;
     private TabsState _tabs;
     private TreeState _tree = new();
@@ -20,6 +22,7 @@ public sealed class ShowcaseApp : IApp
     private readonly Bar[] _kindBars = new Bar[Item.Kinds.Length];
     private readonly Bar[] _priorityBars = new Bar[Item.Priorities.Length];
     private EditDialog? _edit;
+    private FilterDialog? _filterDialog;
     private ProgressDialog? _progress;
     private readonly Toasts _toasts = new();
     private ProgressDialog? _job;   // the dialog whose job's result is awaited, kept after it closes
@@ -33,6 +36,7 @@ public sealed class ShowcaseApp : IApp
     private long _nowMs;
     private bool _quit;
     private Rect _hintsArea;   // where the key hints were last drawn, for clicks
+    private Rect _filterArea;  // where the status bar last showed the filter ("… · esc clears"), for clicks
 
     // The context menu: right-click a row, or 'm' for the selected one. Its anchor is null for "under the selected row".
     private readonly MenuItem[] _menuItems =
@@ -48,8 +52,14 @@ public sealed class ShowcaseApp : IApp
         new("Sort by &owner"),
         new("Sort by d&ue"),
         MenuItem.Separator,
+        new("&Filter by due date…", "f"),
+        new("C&lear due filter", "esc"),         // enabled while a filter is on
+        MenuItem.Separator,
         new("&Delete", "del", Enabled: false),   // nothing is deleted in a demo: shows the disabled style
     ];
+
+    private const int MenuFilter = 11;
+    private const int MenuClearFilter = 12;
 
     private MenuState _menu;
     private bool _menuOpen;
@@ -65,17 +75,20 @@ public sealed class ShowcaseApp : IApp
         Now = now ?? DemoNow;
         Today = DateOnly.FromDateTime(Now);
         _items = Item.Samples(Today);
+        _shown = _items;
         Command[] commands =
         [
-            new("Edit item", "enter", app => app.EditSelected()),
-            new("Toggle enabled", "space", app => app.ToggleSelected()),
-            new("Copy name", "y", app => app.CopySelected()),
+            new("Edit item", "enter", app => app.EditSelected(), app => app.SelectedItem is not null),
+            new("Toggle enabled", "space", app => app.ToggleSelected(), app => app.SelectedItem is not null),
+            new("Copy name", "y", app => app.CopySelected(), app => app.SelectedItem is not null),
             new("Sort by number", "", app => app.SortBy(0)),
             new("Sort by name", "", app => app.SortBy(1)),
             new("Sort by kind", "", app => app.SortBy(2)),
             new("Sort by priority", "", app => app.SortBy(3)),
             new("Sort by owner", "", app => app.SortBy(4)),
             new("Sort by due", "", app => app.SortBy(5)),
+            new("Filter by due date…", "f", app => app.OpenFilter()),
+            new("Clear due filter", "esc", app => app.DueFilter = null, app => app.DueFilter is not null),
             new("Show the list", "alt+1", app => app.ShowPage(ListPage)),
             new("Show the stats", "alt+2", app => app.ShowPage(StatsPage)),
             new("Show the groups", "alt+3", app => app.ShowPage(GroupsPage)),
@@ -96,7 +109,32 @@ public sealed class ShowcaseApp : IApp
         }
     }
 
+    /// <summary>Every item, in the list's order.</summary>
     public IReadOnlyList<Item> Items => _items;
+
+    /// <summary>The items the list and the groups show: all of them, or those due in <see cref="DueFilter"/>. <see cref="Selected"/> indexes these.</summary>
+    public IReadOnlyList<Item> Shown => _shown;
+
+    /// <summary>The selected item, or null when the filter leaves none.</summary>
+    public Item? SelectedItem => (uint)_list.Selected < (uint)_shown.Length ? _shown[_list.Selected] : null;
+
+    /// <summary>
+    /// Only items due in this range are shown (items without a date are hidden); null shows them all. The selected item
+    /// stays selected if it's still shown, otherwise the next one shown after it is.
+    /// </summary>
+    public DateRange? DueFilter
+    {
+        get => _filter;
+        set
+        {
+            _filter = value;
+            Refilter(SelectedItem);
+            if (Page == GroupsPage && SelectedItem is Item selected)
+            {
+                _tree.Select(ItemTree.NodeOf(selected), new ItemTree(_shown));   // the tree follows the list, as on opening the tab
+            }
+        }
+    }
 
     /// <summary>The day the sample items are due around: <see cref="Now"/>'s date.</summary>
     public DateOnly Today { get; }
@@ -120,6 +158,7 @@ public sealed class ShowcaseApp : IApp
     /// <summary>The Groups tab's tree: its selection follows the list's, and selecting an item there selects it in the list.</summary>
     public TreeState Groups => _tree;
     public EditDialog? Edit => _edit;
+    public FilterDialog? FilterDialog => _filterDialog;
     public bool ProgressOpen => _progress is not null;
     public bool MenuOpen => _menuOpen;
     public int MenuSelected => _menu.Selected;
@@ -199,10 +238,10 @@ public sealed class ShowcaseApp : IApp
         _toasts.Update(nowMs);
         int page = Page;
         bool running = HandleEvent(ev, nowMs);
-        if (Page == GroupsPage && page != GroupsPage)
+        if (Page == GroupsPage && page != GroupsPage && SelectedItem is Item selected)
         {
             // Opening the Groups tab: show the list's selected item there (opening its group if needed).
-            _tree.Select(ItemTree.NodeOf(_items[_list.Selected]), new ItemTree(_items));
+            _tree.Select(ItemTree.NodeOf(selected), new ItemTree(_shown));
         }
 
         return running;
@@ -238,16 +277,26 @@ public sealed class ShowcaseApp : IApp
             {
                 if (result == DialogResult.Saved)
                 {
-                    _toasts.Show($"saved · {_items[_list.Selected].Name}", ToastKind.Success, nowMs);
-                    if (_edit.DroppedTime)
-                    {
-                        _toasts.Show("time cleared · it needs a due date", ToastKind.Warning, nowMs);
-                    }
-
-                    _tree.Invalidate();   // the kind or priority may have changed: the item moves to another group
+                    Saved(_edit.Item, _edit.DroppedTime, nowMs);
                 }
 
                 _edit = null;
+            }
+
+            return true;
+        }
+
+        if (_filterDialog is not null)
+        {
+            DialogResult result = _filterDialog.Handle(ev);
+            if (result == DialogResult.Saved)
+            {
+                DueFilter = _filterDialog.Range.Value;
+            }
+
+            if (result != DialogResult.Open)
+            {
+                _filterDialog = null;
             }
 
             return true;
@@ -265,7 +314,7 @@ public sealed class ShowcaseApp : IApp
 
         if (_palette.IsOpen)
         {
-            if (_palette.Handle(ev) is Command command)
+            if (_palette.Handle(ev) is Command command && command.IsAvailable?.Invoke(this) != false)
             {
                 command.Run(this);
             }
@@ -280,7 +329,12 @@ public sealed class ShowcaseApp : IApp
 
         if (ev.Kind == EventKind.Mouse)
         {
-            // A click on a key hint presses its key.
+            // A click on the filter's "esc clears" presses Esc, and one on a key hint presses its key.
+            if (ev.Mouse.IsClick && ev.Mouse.IsIn(_filterArea) && _filter is not null)
+            {
+                return HandleEvent(Event.FromKey(KeyCode.Escape), nowMs);
+            }
+
             int hint = ev.Mouse.IsClick ? PageHints().HintAt(ev.Mouse.X, ev.Mouse.Y, _hintsArea) : -1;
             if (hint >= 0)
             {
@@ -297,7 +351,7 @@ public sealed class ShowcaseApp : IApp
         }
 
         KeyEvent key = ev.Key;
-        int count = _items.Length;
+        int count = _shown.Length;
         if (key.IsChar('q'))
         {
             return false;
@@ -308,8 +362,10 @@ public sealed class ShowcaseApp : IApp
         else if (key.IsChar('<')) Resize(-NudgeCells);
         else if (key.IsChar('=')) ResetSplit();
         else if (key.IsChar('p')) OpenProgress();
-        else if (key.IsCtrl('p') || key.IsChar(':')) _palette.Open();
+        else if (key.IsCtrl('p') || key.IsChar(':')) _palette.Open(this);
         else if (key.IsChar('m')) OpenMenu(null);
+        else if (key.IsChar('f')) OpenFilter();
+        else if (key.Is(KeyCode.Escape) && _filter is not null) DueFilter = null;   // nothing else in the main view takes Esc
         else if (Page == ListPage)
         {
             if (key.IsChar('j') || key.Is(KeyCode.Down)) _list.Next(count);
@@ -336,7 +392,7 @@ public sealed class ShowcaseApp : IApp
     /// </summary>
     private void HandleGroupsKey(KeyEvent key)
     {
-        var source = new ItemTree(_items);
+        var source = new ItemTree(_shown);
         int node = _tree.SelectedNode;
         if (_tree.Handle(key, source))
         {
@@ -367,9 +423,9 @@ public sealed class ShowcaseApp : IApp
     private void FollowTree()
     {
         int node = _tree.SelectedNode;
-        for (int i = 0; ItemTree.IsItem(node) && i < _items.Length; i++)
+        for (int i = 0; ItemTree.IsItem(node) && i < _shown.Length; i++)
         {
-            if (ItemTree.NodeOf(_items[i]) == node)
+            if (ItemTree.NodeOf(_shown[i]) == node)
             {
                 _list.Selected = i;
                 return;
@@ -413,25 +469,92 @@ public sealed class ShowcaseApp : IApp
             case 1: ToggleSelected(); break;
             case 2: CopySelected(); break;
             case >= 4 and <= 9: SortBy(index - 4); break;
+            case MenuFilter: OpenFilter(); break;
+            case MenuClearFilter: DueFilter = null; break;
         }
     }
 
-    /// <summary>The menu items, with the toggle labeled for the selected item: a struct copy, no allocation.</summary>
+    /// <summary>
+    /// The menu items, with the toggle labeled for the selected item, the item actions disabled when the filter leaves
+    /// none, and "Clear due filter" enabled while there's one: struct copies, no allocation.
+    /// </summary>
     private ReadOnlySpan<MenuItem> MenuItems()
     {
-        _menuItems[1] = _menuItems[1] with { Label = _items[_list.Selected].Enabled ? "Disa&ble" : "Ena&ble" };
+        Item? item = SelectedItem;
+        _menuItems[0] = _menuItems[0] with { Enabled = item is not null };
+        _menuItems[1] = _menuItems[1] with { Label = item?.Enabled != false ? "Disa&ble" : "Ena&ble", Enabled = item is not null };
+        _menuItems[2] = _menuItems[2] with { Enabled = item is not null };
+        _menuItems[MenuClearFilter] = _menuItems[MenuClearFilter] with { Enabled = _filter is not null };
         return _menuItems;
     }
 
-    // Actions, shared by the keys, the context menu and the command palette.
-    internal void EditSelected() => _edit = new EditDialog(_items[_list.Selected], Today);
+    // Actions, shared by the keys, the context menu and the command palette. The item actions do nothing when the filter
+    // leaves no item to act on.
+    internal void EditSelected()
+    {
+        if (SelectedItem is Item item)
+        {
+            _edit = new EditDialog(item, Today);
+        }
+    }
 
-    internal void ToggleSelected() => _items[_list.Selected].Enabled = !_items[_list.Selected].Enabled;
+    internal void ToggleSelected()
+    {
+        if (SelectedItem is Item item)
+        {
+            item.Enabled = !item.Enabled;
+        }
+    }
 
     internal void CopySelected()
     {
-        _copy = _items[_list.Selected].Name;
+        if (SelectedItem is not Item item)
+        {
+            return;
+        }
+
+        _copy = item.Name;
         _toasts.Show($"copied · {_copy}", ToastKind.Info, _nowMs);
+    }
+
+    /// <summary>The filter dialog, showing the filter that's on (if any).</summary>
+    internal void OpenFilter() => _filterDialog = new FilterDialog(_filter, Today, _items);
+
+    /// <summary>
+    /// An edit was saved: toasts say so (and that a time was dropped), and the item moves to its new group, or out of
+    /// view when its new date is outside the filter.
+    /// </summary>
+    private void Saved(Item item, bool droppedTime, long nowMs)
+    {
+        _toasts.Show($"saved · {item.Name}", ToastKind.Success, nowMs);
+        if (droppedTime)
+        {
+            _toasts.Show("time cleared · it needs a due date", ToastKind.Warning, nowMs);
+        }
+
+        Refilter(item);   // the kind or priority may have changed too: the tree is rebuilt
+        if (Array.IndexOf(_shown, item) < 0)
+        {
+            _toasts.Show($"hidden by the due filter · {item.Name}", ToastKind.Info, nowMs);
+        }
+    }
+
+    /// <summary>
+    /// Works out <see cref="_shown"/> again after the filter, the order or an item's date changed. <paramref name="keep"/>
+    /// stays selected if it's still shown; otherwise the first shown item after where it is in the list, or the last.
+    /// </summary>
+    private void Refilter(Item? keep)
+    {
+        _shown = _filter is DateRange range ? Array.FindAll(_items, item => item.Due is DateOnly due && range.Contains(due)) : _items;
+        int position = keep is null ? 0 : Array.IndexOf(_items, keep);
+        int next = 0;
+        while (next < _shown.Length && Array.IndexOf(_items, _shown[next]) < position)
+        {
+            next++;
+        }
+
+        _list.Selected = _shown.Length == 0 ? -1 : Math.Min(next, _shown.Length - 1);
+        _tree.Invalidate();
     }
 
     /// <summary>Sort by <paramref name="column"/>; again reverses, like a header click.</summary>
@@ -529,7 +652,7 @@ public sealed class ShowcaseApp : IApp
 
         if (mouse.Kind == MouseKind.Down && mouse.Button == MouseButton.Right)
         {
-            int clicked = _list.RowAt(mouse.X, mouse.Y, _items.Length);
+            int clicked = _list.RowAt(mouse.X, mouse.Y, _shown.Length);
             if (clicked >= 0)
             {
                 _list.Selected = clicked;
@@ -547,15 +670,15 @@ public sealed class ShowcaseApp : IApp
         }
 
         // Only clicks on rows count toward a double-click, not ones on the scrollbar.
-        bool onRow = mouse.IsClick && _list.RowAt(mouse.X, mouse.Y, _items.Length) >= 0;
-        if (!_list.HandleMouse(mouse, _items.Length) || !onRow)
+        bool onRow = mouse.IsClick && _list.RowAt(mouse.X, mouse.Y, _shown.Length) >= 0;
+        if (!_list.HandleMouse(mouse, _shown.Length) || !onRow)
         {
             return;
         }
 
         if (_list.Selected == _lastClickRow && nowMs - _lastClickMs <= DoubleClickMs)
         {
-            _edit = new EditDialog(_items[_list.Selected], Today);
+            EditSelected();
             _lastClickRow = -1;
             return;
         }
@@ -568,7 +691,7 @@ public sealed class ShowcaseApp : IApp
     private void HandleGroupsMouse(MouseEvent mouse, long nowMs)
     {
         bool onRow = mouse.IsClick && _tree.List.RowAt(mouse.X, mouse.Y, _tree.Count) >= 0;
-        if (!_tree.HandleMouse(mouse, new ItemTree(_items)) || !onRow)
+        if (!_tree.HandleMouse(mouse, new ItemTree(_shown)) || !onRow)
         {
             return;
         }
@@ -589,7 +712,7 @@ public sealed class ShowcaseApp : IApp
     /// <summary>Sort the items by <paramref name="column"/>, keeping the same item selected.</summary>
     public void Sort(int column, bool descending)
     {
-        Item selected = _items[_list.Selected];
+        Item? selected = SelectedItem;
         _sortColumn = column;
         _sortDescending = descending;
         Array.Sort(_items, (a, b) =>
@@ -606,8 +729,7 @@ public sealed class ShowcaseApp : IApp
             order = order != 0 ? order : a.Number.CompareTo(b.Number);
             return descending ? -order : order;
         });
-        _list.Selected = Array.IndexOf(_items, selected);
-        _tree.Invalidate();   // items keep the list's order inside their groups
+        Refilter(selected);   // the filtered items in the new order; the tree's groups keep it too
     }
 
     /// <summary>When an item is due, for sorting: a date without a time at the end of its day, no date after all.</summary>
@@ -643,6 +765,7 @@ public sealed class ShowcaseApp : IApp
 
         _palette.Render(buffer);
         _edit?.Render(buffer);
+        _filterDialog?.Render(buffer);
         _progress?.Render(buffer, nowMs);
 
         // Last, over the dialogs too: the corner above the key hints.
@@ -704,11 +827,16 @@ public sealed class ShowcaseApp : IApp
         }
     }
 
-    /// <summary>The left panel: tabs in its top border, the count on the right of it, and the selected page inside.</summary>
+    /// <summary>
+    /// The left panel: tabs in its top border, the count on the right of it ("5 of 20" while filtered), and the selected
+    /// page inside.
+    /// </summary>
     private void RenderPanel(CellBuffer buffer, Rect box)
     {
         Span<char> title = stackalloc char[24];
-        int length = new SpanText(title).Append(" ITEMS · ").Append(_items.Length).Append(' ').Text.Length;
+        var count = new SpanText(title).Append(" ITEMS · ");
+        count = _filter is null ? count.Append(_items.Length) : count.Append(_shown.Length).Append(" of ").Append(_items.Length);
+        int length = count.Append(' ').Text.Length;
         var block = new Block
         {
             BorderType = BorderType.Rounded,
@@ -730,7 +858,7 @@ public sealed class ShowcaseApp : IApp
         }
         else if (Page == GroupsPage)
         {
-            buffer.Render(new TreeView<ItemTree>(new ItemTree(_items))
+            buffer.Render(new TreeView<ItemTree>(new ItemTree(_shown))
             {
                 GuideStyle = Theme.Faded,
                 ExpanderStyle = Theme.Accent(Theme.Amber),
@@ -745,6 +873,10 @@ public sealed class ShowcaseApp : IApp
         else
         {
             buffer.Render(ItemTable(inner.Width), inner, ref _list);
+            if (_shown.Length == 0 && inner.Height > 2)
+            {
+                buffer.SetString(inner.X + 1, inner.Y + 2, "nothing is due in these days", Theme.Dim, inner.Width - 1);   // under the header
+            }
         }
     }
 
@@ -881,7 +1013,7 @@ public sealed class ShowcaseApp : IApp
 
     /// <summary>The item table for an area <paramref name="width"/> wide; render and header clicks use the same one.</summary>
     private Table<ItemRows> ItemTable(int width) =>
-        new(new ItemRows(_items, Now), ItemColumns.AsSpan(0, FittingColumns(width - 2)))   // the highlight symbol and the scrollbar
+        new(new ItemRows(_shown, Now), ItemColumns.AsSpan(0, FittingColumns(width - 2)))   // the highlight symbol and the scrollbar
         {
             HeaderStyle = Theme.Heading(Theme.Muted),
             HeaderSeparator = true,
@@ -899,7 +1031,12 @@ public sealed class ShowcaseApp : IApp
 
     private void RenderDetails(CellBuffer buffer, Rect area)
     {
-        Item item = _items[_list.Selected];
+        if (SelectedItem is not Item item)
+        {
+            RenderNoneSelected(buffer, area);
+            return;
+        }
+
         int y = area.Y;
 
         Span<char> heading = stackalloc char[24];
@@ -921,21 +1058,49 @@ public sealed class ShowcaseApp : IApp
         Flag(buffer, x + 2, y, area.Right, "notify", item.Notify);
 
         // The due month, on a screen tall enough for it under the rest.
-        y += 2;
-        if (item.Due is DateOnly due && area.Bottom - y >= Calendar.Size.Height && area.Width >= Calendar.Size.Width)
+        if (item.Due is DateOnly due)
         {
-            var month = new CalendarState(due);
-            buffer.Render(new Calendar
-            {
-                Today = Today,
-                Style = Theme.Dim,
-                HeaderStyle = Theme.Heading(Theme.Muted),
-                WeekdayStyle = Theme.Faded,
-                SelectedStyle = new Style(Theme.Bg, item.IsOverdue(Now) ? Theme.Coral : Theme.Green, Attr.Bold),
-                TodayStyle = Theme.Heading(Theme.Amber),
-                OutsideStyle = Theme.Faded,
-            }, new Rect(area.X, y, Calendar.Size.Width, Calendar.Size.Height), ref month);
+            DueMonth(buffer, area, y + 2, due, item.IsOverdue(Now) ? Theme.Coral : Theme.Green);
         }
+    }
+
+    /// <summary>The filter leaves no item: says so, and shows the filter's first month.</summary>
+    private void RenderNoneSelected(CellBuffer buffer, Rect area)
+    {
+        buffer.SetString(area.X, area.Y, "SELECTED · —", Theme.Heading(Theme.Green), area.Width);
+        const string Text = "No item is due in the filter's days. Press f for other days, or esc to show every item.";
+        int lines = Paragraph.LineCount(Text, area.Width, TextWrap.Word);
+        buffer.Render(new Paragraph(Text, Theme.Dim) { Wrap = TextWrap.Word }, new Rect(area.X, area.Y + 2, area.Width, lines));
+        if (_filter is DateRange range)
+        {
+            DueMonth(buffer, area, area.Y + lines + 3, range.Start, Theme.Blue);
+        }
+    }
+
+    /// <summary>
+    /// The month of <paramref name="day"/> at <paramref name="y"/>, if the area has room for it below there: the day
+    /// marked in <paramref name="color"/>, today in amber, and the filter's days shaded, its first and last marked too.
+    /// </summary>
+    private void DueMonth(CellBuffer buffer, Rect area, int y, DateOnly day, Color color)
+    {
+        if (area.Bottom - y < Calendar.Size.Height || area.Width < Calendar.Size.Width)
+        {
+            return;
+        }
+
+        var month = new CalendarState(day);
+        buffer.Render(new Calendar
+        {
+            Today = Today,
+            Range = _filter,
+            Style = Theme.Dim,
+            HeaderStyle = Theme.Heading(Theme.Muted),
+            WeekdayStyle = Theme.Faded,
+            SelectedStyle = new Style(Theme.Bg, color, Attr.Bold),
+            RangeStyle = new Style(Theme.Text, Theme.Tint),
+            TodayStyle = Theme.Heading(Theme.Amber),
+            OutsideStyle = Theme.Faded,
+        }, new Rect(area.X, y, Calendar.Size.Width, Calendar.Size.Height), ref month);
     }
 
     /// <summary>
@@ -1059,12 +1224,21 @@ public sealed class ShowcaseApp : IApp
         SeparatorStyle = Theme.Faded,
     };
 
-    /// <summary>The bottom row: "page · 20 items · 312 µs" on the right, and the key hints that fit in the room left of it.</summary>
+    /// <summary>
+    /// The bottom row: "page · 20 items · 312 µs" on the right ("5 of 20 items" while filtered), the filter on the left
+    /// ("due 2026-12-01 – 2026-12-31 · esc clears"), and the key hints that fit in the room between.
+    /// </summary>
     private void RenderStatus(CellBuffer buffer, Rect row)
     {
-        var status = new StyledTextBuilder(stackalloc char[48], stackalloc StyledRun[8]);
+        var status = new StyledTextBuilder(stackalloc char[64], stackalloc StyledRun[10]);
         status.Append(Pages[Page], Theme.Dim);
         status.Append("  ·  ", Theme.Faded);
+        if (_filter is not null)
+        {
+            status.Append(_shown.Length, Theme.Body);
+            status.Append(" of ", Theme.Dim);
+        }
+
         status.Append(_items.Length, Theme.Body);
         status.Append(" items", Theme.Dim);
         if (_frameMicroseconds.Count > 0)
@@ -1074,9 +1248,26 @@ public sealed class ShowcaseApp : IApp
             status.Append(" µs", Theme.Dim);
         }
 
+        var filter = new StyledTextBuilder(stackalloc char[64], stackalloc StyledRun[8]);
+        if (_filter is DateRange range)
+        {
+            filter.Append("due ", Theme.Dim);
+            filter.Append(range.Start, Theme.Accent(Theme.Blue), "yyyy-MM-dd");
+            filter.Append(" – ", Theme.Faded);
+            filter.Append(range.End, Theme.Accent(Theme.Blue), "yyyy-MM-dd");
+            filter.Append(" · ", Theme.Faded);
+            filter.Append("esc", Theme.Heading(Theme.Blue));   // like a key hint
+            filter.Append(" clears", Theme.Dim);
+        }
+
         StyledText right = status.Build();
-        buffer.Render(new StatusBar { Right = right }, row);
-        _hintsArea = new Rect(row.X, row.Y, Math.Max(0, row.Width - TextWidth.Of(right) - 3), 1);
+        StyledText left = filter.Build();
+        buffer.Render(new StatusBar { Left = left, Right = right }, row);
+        int room = Math.Max(0, row.Width - TextWidth.Of(right) - 3);
+        int leftWidth = Math.Min(TextWidth.Of(left), room);
+        _filterArea = new Rect(row.X, row.Y, leftWidth, leftWidth > 0 ? 1 : 0);
+        int hintsX = leftWidth > 0 ? Math.Min(row.X + leftWidth + 3, row.X + room) : row.X;
+        _hintsArea = new Rect(hintsX, row.Y, row.X + room - hintsX, 1);
         buffer.Render(PageHints(), _hintsArea);
     }
 

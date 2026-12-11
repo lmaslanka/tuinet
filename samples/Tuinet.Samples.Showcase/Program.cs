@@ -1,8 +1,9 @@
 // Showcase: a tabbed panel (a 20-item list, stats charts), an edit dialog (text boxes, dropdowns, a date picker, a time
-// input, checkboxes, buttons) and an animated progress dialog, both drawn as shadowed popups, a context menu
-// (right-click or 'm') and a command palette (Ctrl+P) over every action. Saving, copying and the progress dialog's
-// background job report with toasts. Nothing is saved to disk. The window title follows the selection, 'y' copies the
-// selected item's name to the clipboard, and keys use the kitty keyboard protocol where the terminal has it.
+// input, checkboxes, buttons) and an animated progress dialog, both drawn as shadowed popups, a due date filter picked
+// with a date range input ('f'), a context menu (right-click or 'm') and a command palette (Ctrl+P) over every action.
+// Saving, copying and the progress dialog's background job report with toasts. Nothing is saved to disk. The window
+// title follows the selection, 'y' copies the selected item's name to the clipboard, and keys use the kitty keyboard
+// protocol where the terminal has it.
 using Tuinet;
 using Tuinet.Samples.Showcase;
 
@@ -41,7 +42,7 @@ internal sealed class ShowcaseLoop(Terminal terminal, ShowcaseApp app) : IApp
             app.RecordFrame(terminal.LastFrameBytes, terminal.LastFrameTime);   // the previous frame, shown on the stats page
         }
 
-        _title.AsSpan().TryWrite($"tuinet showcase · {app.Items[app.Selected].Name}", out int titleLength);
+        _title.AsSpan().TryWrite($"tuinet showcase · {app.SelectedItem?.Name ?? "no item"}", out int titleLength);
         terminal.SetTitle(_title.AsSpan(0, titleLength));   // sent only when it changes
         app.LeftRightMargins = terminal.LeftRightMarginsActive;   // the terminals' replies arrive with the first input
         app.RepeatSequences = terminal.RepeatSequencesActive;

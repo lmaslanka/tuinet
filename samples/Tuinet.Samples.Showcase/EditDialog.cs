@@ -71,6 +71,9 @@ public sealed class EditDialog
 
     public int Focus => _focus.Current;
 
+    /// <summary>The item being edited.</summary>
+    public Item Item => _item;
+
     /// <summary>The due date's field and its calendar popup.</summary>
     public DateInputState DueDate => _due;
 

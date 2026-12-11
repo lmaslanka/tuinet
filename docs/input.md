@@ -42,6 +42,7 @@ checkboxes), keep the `Rect` you rendered into and test it with `ev.Mouse.IsClic
 | `SplitState.HandleMouse(ev)` | A press on the divider starts a drag, a drag moves it within the minimums, a release anywhere ends it; motion sets `IsHovered` |
 | `CalendarState.HandleMouse(ev)` | Click a day to select it (out-of-range days are refused), ‹ › or the wheel to page the months; `DayAt(x, y)` for your own clicks |
 | `DateInputState.HandleMouse(ev)` | Click ▾ to open, a day to pick it, ‹ › and the wheel to page; a click outside closes; on the closed field the wheel moves the date |
+| `DateRangeInputState.HandleMouse(ev)` | Click ▾ to open, a day for the start and one for the end (or drag from one to the other), ‹ › and the wheel to page; a click outside closes; on the closed field a click places the caret in a part and the wheel moves that end by a day |
 | `TimeInputState.HandleMouse(ev)` | Click places the caret (anywhere in the field), drag selects, the wheel steps by `Step` minutes |
 | `hints.HintAt(x, y, area)` | Key hint drawn at a cell when rendered into `area`, or -1 (separators too) |
 | `toasts.HandleMouse(ev)` | A click on a toast dismisses it (and is used, so it goes no further) |
@@ -52,7 +53,8 @@ checkboxes), keep the `Rect` you rendered into and test it with `ev.Mouse.IsClic
 
 Widgets act on the press (`MouseKind.Down`), as most terminal apps do. The showcase uses all of these:
 click rows, double-click to edit, wheel-scroll the table, drag its scrollbar, drag the divider beside it, click a header to sort,
-click a tab or a key hint, click every control in the edit dialog, and click outside the progress dialog to close it.
+click a tab or a key hint, click every control in the edit dialog, pick a due filter's range in its calendar, and click
+outside the progress dialog to close it.
 
 | `TerminalOptions` | Default | |
 |---|---|---|
