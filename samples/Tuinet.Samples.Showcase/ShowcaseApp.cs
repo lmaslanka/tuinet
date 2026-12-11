@@ -536,6 +536,10 @@ public sealed class ShowcaseApp : IApp
         if (Array.IndexOf(_shown, item) < 0)
         {
             _toasts.Show($"hidden by the due filter · {item.Name}", ToastKind.Info, nowMs);
+            if (Page == GroupsPage && SelectedItem is Item next)
+            {
+                _tree.Select(ItemTree.NodeOf(next), new ItemTree(_shown));   // the tree follows the list to the next item
+            }
         }
     }
 

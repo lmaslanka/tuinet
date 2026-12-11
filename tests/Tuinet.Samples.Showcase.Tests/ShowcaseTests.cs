@@ -1640,6 +1640,24 @@ public class ShowcaseTests
     }
 
     [Fact]
+    public void Saving_an_item_out_of_the_filter_on_the_groups_page_moves_the_tree_on_too()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        app.DueFilter = December;
+        term.Press("]]");
+        Assert.Equal(ShowcaseApp.GroupsPage, app.Page);
+        Item edited = app.SelectedItem!;
+        term.Key(KeyCode.Enter);
+        app.Edit!.DueDate.Value = new DateOnly(2027, 1, 15);
+        term.Press('s', Modifiers.Ctrl);
+        Assert.Null(app.Edit);
+        Assert.DoesNotContain(edited, app.Shown);
+        Assert.NotNull(app.SelectedItem);
+        Assert.Equal(ItemTree.NodeOf(app.SelectedItem!), app.Groups.SelectedNode);   // not the hidden item's group
+    }
+
+    [Fact]
     public void A_filter_that_matches_nothing_leaves_no_item_to_act_on()
     {
         var app = new ShowcaseApp();

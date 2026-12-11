@@ -596,26 +596,24 @@ public sealed class DateRangeInputState
 
     private void Redo()
     {
+        // Only the field's own steps: a new edit dropped them, and a part's own redo history may be older than that edit.
         if (_stepsApplied == _stepCount)
         {
-            Active.Redo();
+            return;
         }
-        else
+
+        byte step = _steps[_stepsApplied++];
+        if (step != EndStep)
         {
-            byte step = _steps[_stepsApplied++];
-            if (step != EndStep)
-            {
-                _start.Redo();
-            }
-
-            if (step != StartStep)
-            {
-                _end.Redo();
-            }
-
-            Part = step == StartStep ? DateRangePart.Start : DateRangePart.End;
+            _start.Redo();
         }
 
+        if (step != StartStep)
+        {
+            _end.Redo();
+        }
+
+        Part = step == StartStep ? DateRangePart.Start : DateRangePart.End;
         Validate();
     }
 

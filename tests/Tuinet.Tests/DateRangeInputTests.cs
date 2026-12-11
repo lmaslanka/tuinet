@@ -323,6 +323,24 @@ public class DateRangeInputTests
     }
 
     [Fact]
+    public void A_new_edit_leaves_nothing_to_redo_in_the_other_part()
+    {
+        var state = new DateRangeInputState(null);
+        Type(state, "2026-12-01");
+        Type(state, "2026-12-31");
+        state.Handle(Undo);
+        state.Handle(Undo);                                // both parts empty, the end part's typing undone
+        Type(state, "2026-11-01");                         // a new edit: the old end can't come back
+        Assert.Equal(DateRangePart.End, state.Part);
+        state.Handle(Redo);
+        Assert.Equal("", state.EndText);
+        Assert.False(state.IsValid);
+        state.Handle(Undo);
+        Assert.Equal("", state.StartText);
+        Assert.Equal("", state.EndText);
+    }
+
+    [Fact]
     public void A_pick_is_one_undo_step()
     {
         var state = new DateRangeInputState(December);
