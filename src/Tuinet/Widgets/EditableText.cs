@@ -86,6 +86,8 @@ public abstract class EditableText
         _lineCount = 1;
         _shiftFrom = 1;
         _shift = 0;
+        _text = null;   // the insert below is skipped for empty text, so drop the cached string here
+        Version++;
         _history?.Clear();
         Caret = Anchor = 0;
         InsertClean(text, EditKind.Other, record: false);

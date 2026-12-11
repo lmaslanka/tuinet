@@ -250,6 +250,37 @@ Tuinet.Widgets.StatusBar.Right.init -> void
 Tuinet.Widgets.StatusBar.StatusBar() -> void
 Tuinet.Widgets.StatusBar.Style.get -> Tuinet.Style
 Tuinet.Widgets.StatusBar.Style.init -> void
+Tuinet.Widgets.TimeInput
+Tuinet.Widgets.TimeInput.Focused.get -> bool
+Tuinet.Widgets.TimeInput.Focused.init -> void
+Tuinet.Widgets.TimeInput.FocusedStyle.get -> Tuinet.Style
+Tuinet.Widgets.TimeInput.FocusedStyle.init -> void
+Tuinet.Widgets.TimeInput.InvalidStyle.get -> Tuinet.Style
+Tuinet.Widgets.TimeInput.InvalidStyle.init -> void
+Tuinet.Widgets.TimeInput.Placeholder.get -> System.ReadOnlySpan<char>
+Tuinet.Widgets.TimeInput.Placeholder.init -> void
+Tuinet.Widgets.TimeInput.PlaceholderStyle.get -> Tuinet.Style
+Tuinet.Widgets.TimeInput.PlaceholderStyle.init -> void
+Tuinet.Widgets.TimeInput.Render(Tuinet.Rect area, Tuinet.CellBuffer! buffer, ref Tuinet.Widgets.TimeInputState! state) -> void
+Tuinet.Widgets.TimeInput.SelectionStyle.get -> Tuinet.Style
+Tuinet.Widgets.TimeInput.SelectionStyle.init -> void
+Tuinet.Widgets.TimeInput.Style.get -> Tuinet.Style
+Tuinet.Widgets.TimeInput.Style.init -> void
+Tuinet.Widgets.TimeInput.TimeInput() -> void
+Tuinet.Widgets.TimeInputState
+Tuinet.Widgets.TimeInputState.Area.get -> Tuinet.Rect
+Tuinet.Widgets.TimeInputState.Commit() -> void
+Tuinet.Widgets.TimeInputState.Handle(Tuinet.KeyEvent key) -> bool
+Tuinet.Widgets.TimeInputState.HandleMouse(Tuinet.MouseEvent ev) -> bool
+Tuinet.Widgets.TimeInputState.Insert(System.ReadOnlySpan<char> text) -> bool
+Tuinet.Widgets.TimeInputState.IsValid.get -> bool
+Tuinet.Widgets.TimeInputState.Max.get -> System.TimeOnly
+Tuinet.Widgets.TimeInputState.Min.get -> System.TimeOnly
+Tuinet.Widgets.TimeInputState.Step.get -> int
+Tuinet.Widgets.TimeInputState.Text.get -> string!
+Tuinet.Widgets.TimeInputState.TimeInputState(System.TimeOnly? value, System.TimeOnly min = default(System.TimeOnly), System.TimeOnly max = default(System.TimeOnly), int step = 15) -> void
+Tuinet.Widgets.TimeInputState.Value.get -> System.TimeOnly?
+Tuinet.Widgets.TimeInputState.Value.set -> void
 Tuinet.Widgets.Toast
 Tuinet.Widgets.Toast.Deconstruct(out string! Message, out Tuinet.Widgets.ToastKind Kind, out long DueMs) -> void
 Tuinet.Widgets.Toast.DueMs.get -> long

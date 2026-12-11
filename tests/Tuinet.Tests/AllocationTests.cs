@@ -432,6 +432,56 @@ public class AllocationTests
     }
 
     [Fact]
+    public void Time_inputs_drawn_typed_and_stepped_allocate_nothing()
+    {
+        var tty = new NullTty(120, 40);
+        using var terminal = new Terminal(tty);
+        var start = new TimeInputState(new TimeOnly(9, 0), min: new TimeOnly(6, 0), max: new TimeOnly(22, 0), step: 30);
+        var end = new TimeInputState(null);
+        KeyEvent[] keys =
+        [
+            KeyEvent.Char('7'), KeyEvent.Char('x'), KeyEvent.Char(':'), KeyEvent.Char('3'), new(KeyCode.Enter),
+            new(KeyCode.Backspace), new(KeyCode.Up), new(KeyCode.PageDown), new(KeyCode.Left), KeyEvent.Char('0'),
+            new(KeyCode.Home), new(KeyCode.Delete), new(KeyCode.End), KeyEvent.Char('u', Modifiers.Ctrl),
+            KeyEvent.Char('9'), KeyEvent.Char('3'), KeyEvent.Char('0'), new(KeyCode.Down), KeyEvent.Char('z', Modifiers.Ctrl),
+        ];
+
+        void Step(int i)
+        {
+            start.Handle(keys[i % keys.Length]);
+            end.Handle(keys[(i + 7) % keys.Length]);
+            if (i % 50 == 0)
+            {
+                start.Insert(" 1730 ");
+                start.Commit();
+                end.Commit();
+            }
+
+            CellBuffer frame = terminal.BeginFrame();
+            var input = new TimeInput { InvalidStyle = new Style(Color.Red, default), Placeholder = "hh:mm" };
+            frame.Render(input with { Focused = i % 2 == 0 }, new Rect(0, 2, 8, 1), ref start);
+            frame.Render(input with { Focused = i % 2 == 1 }, new Rect(10, 2, 8, 1), ref end);
+            terminal.Present();
+            start.HandleMouse(new MouseEvent(i % 3 == 0 ? MouseKind.ScrollUp : MouseKind.ScrollDown, MouseButton.None, 3, 2, Modifiers.None));
+            end.HandleMouse(new MouseEvent(MouseKind.Down, MouseButton.Left, 10 + i % 8, 2, Modifiers.None));
+            end.HandleMouse(new MouseEvent(MouseKind.Up, MouseButton.Left, 10 + i % 8, 2, Modifiers.None));
+        }
+
+        for (int i = 0; i < 2000; i++)
+        {
+            Step(i);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
     public void Fuzzy_scoring_allocates_nothing()
     {
         string[] names = [.. Enumerable.Range(0, 500).Select(i => $"command number {i} · toggle the thing")];
