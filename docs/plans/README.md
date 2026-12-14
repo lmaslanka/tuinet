@@ -36,10 +36,20 @@ Picked on 2026-11-05 for business apps. Plan 18 (images) was dropped, so the num
 |---|---|---|---|---|
 | 19a | [Radio group](19a-radio-group.md) ✅ done | missing | S | 2 |
 | 19b | [Slider and number input](19b-slider-number-input.md) ✅ done | missing | M | 3 |
-| 19c | [Date input and calendar](19c-date-input-calendar.md) | missing | M–L | 4 |
+| 19c | [Date input and calendar](19c-date-input-calendar.md) ✅ done | missing | M–L | 4 |
 | 20a | [Resizable split panes](20a-split-panes.md) ✅ done | missing | M | 5 |
 | 20b | [Toasts](20b-toasts.md) ✅ done | missing | S–M | 2 |
 | 20c | [Key hints and status bar](20c-key-hints-status-bar.md) ✅ done | missing | S | 1 |
+
+## Dates and times
+
+Added on 2026-12-11 for the non-goals of 19c that forms need. Work order: 19e → 19d. Time zones are out on
+purpose and won't be planned: dates and times stay wall-clock values, and any zone conversion is the app's job.
+
+| # | Plan | Type | Effort | Priority |
+|---|---|---|---|---|
+| 19d | [Date range input](19d-date-range.md) ✅ done | missing | M–L | 2 |
+| 19e | [Time of day input](19e-time-input.md) ✅ done | missing | S–M | 1 |
 
 Ground rules for every plan: 0 bytes allocated per steady-state frame, bytes written per frame as a
 product metric, AOT/trim clean, stateless `readonly ref struct` widgets with app-owned state, and no

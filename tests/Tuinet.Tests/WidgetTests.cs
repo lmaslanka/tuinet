@@ -154,6 +154,19 @@ public class WidgetTests
     }
 
     [Fact]
+    public void Clearing_text_drops_the_cached_string()
+    {
+        var state = new TextInputState("abc");
+        Assert.Equal("abc", state.Text);   // cached
+        state.Clear();
+        Assert.Equal("", state.Text);
+        state.Set("xy");
+        Assert.Equal("xy", state.Text);
+        state.Set(default);
+        Assert.Equal("", state.Text);
+    }
+
+    [Fact]
     public void Unfocused_text_input_shows_the_beginning()
     {
         var state = new TextInputState("abcdefghij");

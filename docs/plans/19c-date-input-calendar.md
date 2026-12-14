@@ -76,4 +76,5 @@ is dropped first on narrow screens, with overdue dates in the theme's red. The d
 - `AllocationTests`: a frame with an open DateInput allocates 0 B.
 
 ## Non-goals
-Date ranges, times of day, and time zones. Add them as a separate plan if a real form asks.
+Date ranges (now [19d](19d-date-range.md)), times of day (now [19e](19e-time-input.md)), and time zones (not
+planned: the app converts if it needs to).

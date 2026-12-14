@@ -231,7 +231,8 @@ def showcase(tmux, binary, width, height):
 def showcase_menu_and_palette(tmux, n, label):
     """The context menu (keys, mnemonics, right-click) and the command palette (fuzzy filter, enter runs)."""
     tmux.type(n, "m")
-    ok, s = tmux.wait(n, lambda t: "Sort by owner" in t and "Delete" in t)
+    # At 80x24 the menu is taller than the room under the row, so it scrolls: Delete, at the end, can be out of view.
+    ok, s = tmux.wait(n, lambda t: "Copy name" in t and "Sort by owner" in t)
     check(ok, f"{label}: m opens the context menu", s)
     tmux.type(n, "o")
     ok, s = tmux.wait(n, lambda t: "Sort by owner" not in t and re.search(r"01  .*\n.*14  ", t) is not None)   # ada, then alan

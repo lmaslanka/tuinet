@@ -1,4 +1,5 @@
 using Tuinet.Widgets;
+using Calendar = Tuinet.Widgets.Calendar;
 
 namespace Tuinet.Tests;
 
@@ -273,6 +274,146 @@ public class AllocationTests
     }
 
     [Fact]
+    public void Date_inputs_and_calendars_drawn_typed_and_clicked_allocate_nothing()
+    {
+        var tty = new NullTty(120, 40);
+        using var terminal = new Terminal(tty);
+        var due = new DateInputState(new DateOnly(2026, 12, 4), minDate: new DateOnly(2026, 1, 1));
+        var sidebar = new CalendarState(new DateOnly(2026, 12, 4));
+        var format = (System.Globalization.DateTimeFormatInfo)System.Globalization.DateTimeFormatInfo.InvariantInfo.Clone();
+        format.MonthNames = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre", ""];
+        KeyEvent[] keys =
+        [
+            new(KeyCode.Backspace), KeyEvent.Char('5'), KeyEvent.Char('x'), new(KeyCode.Left), new(KeyCode.Enter),
+            new(KeyCode.Right), new(KeyCode.PageDown), new(KeyCode.Down), new(KeyCode.Enter), new(KeyCode.Down, modifiers: Modifiers.Alt),
+            new(KeyCode.PageUp, modifiers: Modifiers.Shift), new(KeyCode.Escape), KeyEvent.Char('z', Modifiers.Ctrl),
+        ];
+
+        void Step(int i)
+        {
+            due.Handle(keys[i % keys.Length]);
+            sidebar.Handle(new KeyEvent(i % 2 == 0 ? KeyCode.Right : KeyCode.PageDown));
+            sidebar.HandleMouse(new MouseEvent(MouseKind.Down, MouseButton.Left, 50 + i % 20, 2 + i % 8, Modifiers.None));
+            if (due.IsOpen && i % 5 == 0)
+            {
+                Rect days = due.Calendar.Area;
+                due.HandleMouse(new MouseEvent(MouseKind.Down, MouseButton.Left, days.X + i % 20, days.Y + i % 8, Modifiers.None));
+            }
+
+            if (i % 97 == 0)
+            {
+                due.Commit();
+            }
+
+            CellBuffer frame = terminal.BeginFrame();
+            var input = new DateInput
+            {
+                Focused = true,
+                InvalidStyle = new Style(Color.Red, default),
+                Placeholder = "yyyy-mm-dd",
+                Calendar = new Calendar { Today = new DateOnly(2026, 11, 30), Format = format },
+                Popup = new Popup { Shadow = true },
+            };
+            var field = new Rect(2, 20, 16, 1);
+            input.Render(field, frame, ref due);
+            frame.Render(new Calendar { Today = new DateOnly(2026, 11, 30), MaxDate = new DateOnly(2027, 6, 1) }, new Rect(50, 2, 20, 8), ref sidebar);
+            input.RenderPopup(field, frame, ref due);
+            terminal.Present();
+        }
+
+        for (int i = 0; i < 2000; i++)
+        {
+            Step(i);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Date_range_inputs_picking_in_an_open_popup_allocate_nothing()
+    {
+        var tty = new NullTty(120, 40);
+        using var terminal = new Terminal(tty);
+        var december = new DateRange(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
+        var period = new DateRangeInputState(december, minDate: new DateOnly(2026, 1, 1), maxDays: 40);
+        var sidebar = new CalendarState(new DateOnly(2026, 12, 4)) { Months = 2 };
+        var shaded = new DateRange(new DateOnly(2026, 11, 20), new DateOnly(2027, 1, 10));
+        KeyEvent[] keys =
+        [
+            new(KeyCode.Enter), new(KeyCode.Right), new(KeyCode.Enter), new(KeyCode.Right), new(KeyCode.Down),
+            new(KeyCode.PageDown), new(KeyCode.Left), new(KeyCode.Escape), new(KeyCode.Enter), new(KeyCode.Up),
+            new(KeyCode.PageUp, modifiers: Modifiers.Shift), new(KeyCode.Enter), new(KeyCode.Enter), KeyEvent.Char('5'),
+            new(KeyCode.Backspace), KeyEvent.Char('z', Modifiers.Ctrl), KeyEvent.Char('y', Modifiers.Ctrl), new(KeyCode.Left),
+            new(KeyCode.Left), KeyEvent.Char(' '), new(KeyCode.Right), new(KeyCode.Down, modifiers: Modifiers.Alt), new(KeyCode.Escape),
+        ];
+        int picking = 0;
+
+        void Step(int i)
+        {
+            if (i % keys.Length == 0)
+            {
+                period.Value = december;   // the app resets it each round, so the undo history (grown once) stays bounded
+            }
+
+            period.Handle(keys[i % keys.Length]);
+            sidebar.Handle(new KeyEvent(i % 2 == 0 ? KeyCode.Right : KeyCode.PageDown));
+            if (period.IsOpen && i % 3 == 0)
+            {
+                Rect days = period.Calendar.Area;
+                var kind = (i / 3 % 3) switch { 0 => MouseKind.Down, 1 => MouseKind.Drag, _ => MouseKind.Up };
+                period.HandleMouse(new MouseEvent(kind, MouseButton.Left, days.X + i % 42, days.Y + 2 + i % 6, Modifiers.None));
+            }
+
+            if (i % 89 == 0)
+            {
+                period.Insert("2026-12-01 – 2026-12-31");
+            }
+
+            if (i % 97 == 0)
+            {
+                period.Commit();
+            }
+
+            CellBuffer frame = terminal.BeginFrame();
+            var input = new DateRangeInput
+            {
+                Focused = true,
+                InvalidStyle = new Style(Color.Red, default),
+                Placeholder = "yyyy-mm-dd",
+                Calendar = new Calendar { Today = new DateOnly(2026, 11, 30), RangeStyle = new Style(default, Color.Blue) },
+                Popup = new Popup { Shadow = true },
+            };
+            var field = new Rect(2, 20, 28, 1);
+            input.Render(field, frame, ref period);
+            frame.Render(new Calendar { Range = shaded, Today = new DateOnly(2026, 11, 30) }, new Rect(60, 2, 42, 8), ref sidebar);
+            input.RenderPopup(field, frame, ref period);
+            picking += period.IsPicking ? 1 : 0;
+            terminal.Present();
+        }
+
+        for (int i = 0; i < 2000; i++)
+        {
+            Step(i);
+        }
+
+        picking = 0;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.True(picking > 100, $"{picking} frames picking");
+    }
+
+    [Fact]
     public void Split_panes_drawn_dragged_and_nudged_allocate_nothing()
     {
         var tty = new NullTty(120, 40);
@@ -352,6 +493,56 @@ public class AllocationTests
             frame.Render(new NumberInput { Focused = i % 2 == 0, InvalidStyle = new Style(Color.Red, default) }, new Rect(0, 2, 12, 1), ref number);
             terminal.Present();
             number.HandleMouse(new MouseEvent(MouseKind.ScrollUp, MouseButton.None, 3, 2, Modifiers.None));
+        }
+
+        for (int i = 0; i < 2000; i++)
+        {
+            Step(i);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Time_inputs_drawn_typed_and_stepped_allocate_nothing()
+    {
+        var tty = new NullTty(120, 40);
+        using var terminal = new Terminal(tty);
+        var start = new TimeInputState(new TimeOnly(9, 0), min: new TimeOnly(6, 0), max: new TimeOnly(22, 0), step: 30);
+        var end = new TimeInputState(null);
+        KeyEvent[] keys =
+        [
+            KeyEvent.Char('7'), KeyEvent.Char('x'), KeyEvent.Char(':'), KeyEvent.Char('3'), new(KeyCode.Enter),
+            new(KeyCode.Backspace), new(KeyCode.Up), new(KeyCode.PageDown), new(KeyCode.Left), KeyEvent.Char('0'),
+            new(KeyCode.Home), new(KeyCode.Delete), new(KeyCode.End), KeyEvent.Char('u', Modifiers.Ctrl),
+            KeyEvent.Char('9'), KeyEvent.Char('3'), KeyEvent.Char('0'), new(KeyCode.Down), KeyEvent.Char('z', Modifiers.Ctrl),
+        ];
+
+        void Step(int i)
+        {
+            start.Handle(keys[i % keys.Length]);
+            end.Handle(keys[(i + 7) % keys.Length]);
+            if (i % 50 == 0)
+            {
+                start.Insert(" 1730 ");
+                start.Commit();
+                end.Commit();
+            }
+
+            CellBuffer frame = terminal.BeginFrame();
+            var input = new TimeInput { InvalidStyle = new Style(Color.Red, default), Placeholder = "hh:mm" };
+            frame.Render(input with { Focused = i % 2 == 0 }, new Rect(0, 2, 8, 1), ref start);
+            frame.Render(input with { Focused = i % 2 == 1 }, new Rect(10, 2, 8, 1), ref end);
+            terminal.Present();
+            start.HandleMouse(new MouseEvent(i % 3 == 0 ? MouseKind.ScrollUp : MouseKind.ScrollDown, MouseButton.None, 3, 2, Modifiers.None));
+            end.HandleMouse(new MouseEvent(MouseKind.Down, MouseButton.Left, 10 + i % 8, 2, Modifiers.None));
+            end.HandleMouse(new MouseEvent(MouseKind.Up, MouseButton.Left, 10 + i % 8, 2, Modifiers.None));
         }
 
         for (int i = 0; i < 2000; i++)

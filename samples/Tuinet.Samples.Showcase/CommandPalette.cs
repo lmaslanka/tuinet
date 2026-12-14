@@ -2,11 +2,14 @@ using Tuinet.Widgets;
 
 namespace Tuinet.Samples.Showcase;
 
-/// <summary>Something the app can do, listed in the command palette. Built once, with the app.</summary>
-public sealed record Command(string Name, string Shortcut, Action<ShowcaseApp> Run);
+/// <summary>
+/// Something the app can do, listed in the command palette while <paramref name="IsAvailable"/> says so (always, when
+/// null). Built once, with the app.
+/// </summary>
+public sealed record Command(string Name, string Shortcut, Action<ShowcaseApp> Run, Func<ShowcaseApp, bool>? IsAvailable = null);
 
 /// <summary>
-/// Ctrl+P: a query box over every command, fuzzy-filtered as you type, best match first. A pattern, not a library
+/// Ctrl+P: a query box over every command available, fuzzy-filtered as you type, best match first. A pattern, not a library
 /// widget: a <see cref="Popup"/>, a <see cref="TextInput"/> and a <see cref="ListView{TSource}"/>, with
 /// <see cref="Fuzzy"/> doing the matching. Filtering runs only when the query changes, into preallocated arrays, so
 /// neither typing nor drawing allocates.
@@ -25,6 +28,7 @@ public sealed class CommandPalette
     private int _count;
     private ListState _list;
     private Rect _box;
+    private ShowcaseApp? _app;   // what the commands' availability is asked of
 
     public CommandPalette(Command[] commands)
     {
@@ -43,11 +47,14 @@ public sealed class CommandPalette
 
     public Command Match(int index) => _commands[_order[index]];
 
-    public void Open()
+    /// <summary>Opens with an empty query, listing the commands <paramref name="app"/> can run now.</summary>
+    public void Open(ShowcaseApp app)
     {
         IsOpen = true;
+        _app = app;
         _input.Clear();
         _list = new ListState(0);
+        _queryLength = -1;   // what's available may have changed since the last time
         Filter();
     }
 
@@ -146,6 +153,11 @@ public sealed class CommandPalette
         _count = 0;
         for (int i = 0; i < _commands.Length; i++)
         {
+            if (_app is not null && _commands[i].IsAvailable?.Invoke(_app) == false)
+            {
+                continue;
+            }
+
             int score = Fuzzy.Score(query, _commands[i].Name);
             if (score >= 0)
             {
