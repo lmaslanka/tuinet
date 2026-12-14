@@ -32,6 +32,53 @@ public class TimeInputTests
 
     private static MouseEvent Wheel(MouseKind kind, int x, int y) => new(kind, MouseButton.None, x, y, Modifiers.None);
 
+    [Fact]
+    public void Typing_over_a_time_the_field_wrote_replaces_it()
+    {
+        var state = new TimeInputState(new TimeOnly(19, 0));
+        Type(state, "0700");
+        Assert.Equal("0700", state.Text);
+        Assert.True(state.Handle(new KeyEvent(KeyCode.Enter)));
+        Assert.Equal("07:00", state.Text);
+        Assert.Equal(new TimeOnly(7, 0), state.Value);
+
+        Type(state, "930");                                // written by Enter: replaced again
+        Assert.Equal("930", state.Text);
+        state.Commit();
+        state.Handle(new KeyEvent(KeyCode.Up));            // stepped: still the field's own text
+        Type(state, "1");
+        Assert.Equal("1", state.Text);
+
+        state.Handle(KeyEvent.Char('z', Modifiers.Ctrl));  // undo brings the replaced time back
+        Assert.Equal("09:45", state.Text);
+    }
+
+    [Fact]
+    public void A_refused_character_or_a_paste_keeps_to_the_same_rule()
+    {
+        var state = new TimeInputState(new TimeOnly(19, 0));
+        Type(state, "x");                                  // refused: nothing replaced
+        Assert.Equal("19:00", state.Text);
+        Assert.True(state.Insert("07:30"));
+        Assert.Equal("07:30", state.Text);
+        Assert.Equal(new TimeOnly(7, 30), state.Value);
+    }
+
+    [Fact]
+    public void Moving_the_caret_first_edits_the_time_in_place()
+    {
+        var state = new TimeInputState(new TimeOnly(19, 0));
+        state.Handle(new KeyEvent(KeyCode.Backspace));     // "19:0"
+        Type(state, "5");
+        Assert.Equal("19:05", state.Text);
+
+        state.Value = new TimeOnly(19, 0);
+        state.Handle(new KeyEvent(KeyCode.Home));
+        Type(state, "0");
+        Assert.Equal("019:00", state.Text);                // inserted, not replaced (and not a time)
+        Assert.False(state.IsValid);
+    }
+
     [Theory]
     [InlineData("19:00", 19, 0)]
     [InlineData("7:05", 7, 5)]
@@ -175,7 +222,7 @@ public class TimeInputTests
         Assert.True(state.Input.Undo());                   // one undo step
         Assert.Equal("930", state.Text);
         state.Input.Redo();
-        state.Input.MoveCaret(state.Input.Length);
+        state.Handle(new KeyEvent(KeyCode.End));           // the caret moved: typing adds to the time
 
         Type(state, "9");                                  // "09:309"
         Assert.False(state.IsValid);
@@ -264,6 +311,7 @@ public class TimeInputTests
         Assert.Equal(new TimeOnly(1, 0), state.Value);     // from 00:00
 
         state.Value = new TimeOnly(12, 0);
+        state.Handle(new KeyEvent(KeyCode.End));
         Type(state, "9");                                  // "12:009": invalid
         state.Handle(new KeyEvent(KeyCode.Down));
         Assert.Equal("11:45", state.Text);
@@ -328,6 +376,7 @@ public class TimeInputTests
         Assert.True(buffer.CursorVisible);
         Assert.Equal(5, buffer.CursorX);
 
+        state.Handle(new KeyEvent(KeyCode.End));
         Type(state, "9");
         buffer = new CellBuffer(10, 1);
         buffer.Render(new TimeInput { Style = Body, InvalidStyle = Invalid }, buffer.Area, ref state);

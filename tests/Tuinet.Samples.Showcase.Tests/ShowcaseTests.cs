@@ -1426,6 +1426,26 @@ public class ShowcaseTests
     }
 
     [Fact]
+    public void Typing_into_a_field_that_holds_a_time_replaces_it()
+    {
+        var app = new ShowcaseApp();
+        using var term = new TestTerminal(app, 110, 34);
+        term.Press("jj").Key(KeyCode.Enter);                             // item 03, due at 17:00
+        Assert.Equal("17:00", app.Edit!.DueTime.Text);
+        for (int i = 0; i < EditDialog.Time; i++)
+        {
+            term.Key(KeyCode.Tab);
+        }
+
+        Assert.Equal(EditDialog.Time, app.Edit.Focus);
+        term.Press("0700");
+        Assert.Equal("0700", app.Edit.DueTime.Text);
+        term.Key(KeyCode.Enter);
+        Assert.Equal("07:00", app.Edit.DueTime.Text);
+        Assert.Equal(new TimeOnly(7, 0), app.Edit.DueTime.Value);
+    }
+
+    [Fact]
     public void Text_that_is_not_a_time_is_flagged_and_not_saved()
     {
         var app = new ShowcaseApp();

@@ -406,7 +406,9 @@ if (ev.Kind == EventKind.Paste && focus.Is(9)) at.Insert(ev.Paste);
 Like the number and date inputs it's a `TextInputState` underneath that takes only digits and `:`, and `Value`
 follows the text on every keystroke. Typing never rewrites the text (`1` doesn't become `01:00` before you type the
 `9`): Enter on a valid time and `Commit()` write it as `HH:mm`, as one undo step, and `Commit()` puts invalid text
-back to `Value`. ↑/↓ step by `Step` minutes and PageUp/PageDown by an hour, from `Value` (or `Min` without one), and
+back to `Value`. A time the field wrote itself (set, stepped, or written by Enter or `Commit()`) is replaced by the
+next digit typed, so typing `0700` over `19:00` gives 07:00; move the caret with ←, →, Home, End or Backspace first to
+edit it in place. ↑/↓ step by `Step` minutes and PageUp/PageDown by an hour, from `Value` (or `Min` without one), and
 stop at `Min`..`Max` (default 00:00..23:59) rather than wrap past midnight. The library never reads the clock and has
 no time zones: `TimeOnly` is a wall-clock time, and anything else is the app's job. The showcase's items can have a
 due time beside the due date: the table shows `Dec 14 17:00`, and an item is overdue once its date and time have

@@ -40,7 +40,8 @@ every public API change is recorded in `src/Tuinet/PublicAPI.*.txt`.
   only the pattern's characters go in, empty text is a valid "no date", invalid text shows `InvalidStyle` while
   `Value` keeps the last valid date, and `Commit` puts it back.
 - `TimeInput` and `TimeInputState`: a time of day typed the way people type it (`19:00`, `7`, `930`, `1900`) and
-  written as `HH:mm` by Enter or `Commit`, never while typing. Built on `TextInputState`: only digits and `:` go in,
+  written as `HH:mm` by Enter or `Commit`, never while typing. Typing over a time the field wrote (`0700` over
+  `19:00`) replaces it, unless the caret was moved first. Built on `TextInputState`: only digits and `:` go in,
   empty text is a valid "no time", invalid text shows `InvalidStyle` while `Value` keeps the last valid time, and
   `Commit` puts it back. ↑/↓ and the wheel step by `Step` minutes, PageUp/PageDown by an hour, within `Min`..`Max`
   and never past midnight. Typing allocates nothing.

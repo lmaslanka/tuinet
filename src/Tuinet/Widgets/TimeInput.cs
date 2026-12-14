@@ -6,7 +6,9 @@ namespace Tuinet.Widgets;
 /// a ':'), "7" and "19" (hours), "930" (H + mm), "1900" (HH + mm), and longer runs of digits by their last four. Empty
 /// text is a valid "no time" (<see cref="Value"/> null). While the text isn't a time or is out of range,
 /// <see cref="IsValid"/> is false and <see cref="Value"/> keeps the last good time. Enter and <see cref="Commit"/> write
-/// the text as HH:mm (Commit puts invalid text back to <see cref="Value"/>); typing never rewrites it.
+/// the text as HH:mm (Commit puts invalid text back to <see cref="Value"/>); typing never rewrites it. A time the field
+/// wrote itself (set, stepped or committed) is replaced by the next digit typed, as if it were selected, so typing
+/// "0700" over "19:00" gives 07:00; moving the caret with the keys first edits it in place instead.
 /// Owned by the app; a class, like the text it holds.
 /// </summary>
 public sealed class TimeInputState
@@ -18,6 +20,7 @@ public sealed class TimeInputState
 
     private readonly TextInputState _input = new();
     private TimeOnly? _value;
+    private bool _replace;   // the text was written by the field, not typed: the next character typed replaces it
 
     /// <param name="value">The time, or null for none.</param>
     /// <param name="min">The earliest time accepted; default: 00:00.</param>
@@ -57,6 +60,7 @@ public sealed class TimeInputState
             Span<char> text = stackalloc char[MaxLength];
             _input.Set(text[..Format(_value, text)]);
             IsValid = true;
+            _replace = true;
         }
     }
 
@@ -114,6 +118,7 @@ public sealed class TimeInputState
             Span<char> typed = stackalloc char[2];
             if (Accepts(typed[..key.Rune.EncodeToUtf16(typed)]))
             {
+                ReplaceWritten();
                 _input.Handle(key);   // typed, so runs of digits undo together
                 Validate();
             }
@@ -126,6 +131,7 @@ public sealed class TimeInputState
             return false;
         }
 
+        _replace = false;   // the caret moved or the text was edited by hand: typing goes where the caret is
         Validate();
         return true;
     }
@@ -142,6 +148,7 @@ public sealed class TimeInputState
             return false;
         }
 
+        ReplaceWritten();
         _input.Insert(text);
         Validate();
         return true;
@@ -233,6 +240,19 @@ public sealed class TimeInputState
             _input.SelectAll();
             _input.Insert(formatted);   // one undo step, unlike Set
         }
+
+        _replace = true;
+    }
+
+    /// <summary>Select the whole text before typing into it, if the field wrote it and nothing is selected.</summary>
+    private void ReplaceWritten()
+    {
+        if (_replace && _input.SelectionStart == _input.SelectionEnd)
+        {
+            _input.SelectAll();
+        }
+
+        _replace = false;
     }
 
     private void StepBy(int minutes)
