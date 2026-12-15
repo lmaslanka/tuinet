@@ -30,6 +30,31 @@ every public API change is recorded in `src/Tuinet/PublicAPI.*.txt`.
   The share is kept in thousandths so a resize keeps the proportions; `MinFirst`/`MinSecond` apply at layout time,
   `DividerWidth` pads the line or (0) hides it, `ActiveStyle` shows while hovered or dragged, and an optional `Block`
   around both panes is joined to the divider with tees.
+- `Calendar` and `CalendarState`: a month grid (20 × 8) with ‹ › in the header, weekdays from `FirstDayOfWeek` and six
+  weeks. Arrows move a day or a week, PageUp/PageDown a month, Shift+PageUp/PageDown a year, Home/End to the month's
+  ends; a click selects a day, ‹ › and the wheel page the months. `Today` is passed in (the library never reads the
+  clock), `MinDate`/`MaxDate` dim and refuse the days outside, and names come from a `DateTimeFormatInfo` without
+  allocating.
+- `DateInput` and `DateInputState`: a date typed in a pattern (`yyyy-MM-dd` by default) or picked from a `Calendar`
+  popup that opens with Enter, Alt+↓ or a click on ▾, placed below the field or above it. Built on `TextInputState`:
+  only the pattern's characters go in, empty text is a valid "no date", invalid text shows `InvalidStyle` while
+  `Value` keeps the last valid date, and `Commit` puts it back.
+- `TimeInput` and `TimeInputState`: a time of day typed the way people type it (`19:00`, `7`, `930`, `1900`) and
+  written as `HH:mm` by Enter or `Commit`, never while typing. Typing over a time the field wrote (`0700` over
+  `19:00`) replaces it, unless the caret was moved first. Built on `TextInputState`: only digits and `:` go in,
+  empty text is a valid "no time", invalid text shows `InvalidStyle` while `Value` keeps the last valid time, and
+  `Commit` puts it back. ↑/↓ and the wheel step by `Step` minutes, PageUp/PageDown by an hour, within `Min`..`Max`
+  and never past midnight. Typing allocates nothing.
+- `DateRange`, `DateRangeInput` and `DateRangeInputState`: a range of whole days (a value type with `Start`, `End`,
+  `Days` and `Contains`) typed as two dates in a pattern around a drawn separator, or picked from a calendar popup of
+  two months side by side (one when narrow). Each part is a `TextInputState`: the caret crosses the separator, a space
+  or a whole start date moves on to the end, each part is flagged with `InvalidStyle` on its own, and a start after
+  the end, a day outside `MinDate`..`MaxDate` or more than `MaxDays` days flags both. Both parts empty is a valid "no
+  range"; `Value` keeps the last valid range and `Commit` puts it back. A pasted range fills both parts. The popup picks
+  by Enter, Enter, by click, click or by a drag, previewing the range in `RangeStyle`, and writes both parts as one
+  undo step. Frames allocate nothing.
+- `Calendar`: `CalendarState.Months` = 2 draws two months side by side (`Calendar.SizeFor(2)`, 42 × 8), scrolling by
+  a month as the cursor leaves them; `Range` shades a `DateRange` in `RangeStyle`, its ends in `SelectedStyle`.
 - Showcase: saving and copying show toasts (replacing the message under the details panel), and the progress
   dialog runs a background job that posts its result for a success or error toast.
 - Showcase: the bottom row is a `StatusBar` (page, item count, last frame time) with `KeyHints` beside it; clicking
@@ -39,6 +64,22 @@ every public API change is recorded in `src/Tuinet/PublicAPI.*.txt`.
   estimate in hours (a `NumberInput`; saving refuses one out of range).
 - Showcase: the list and details panels are a `SplitPane` (70 % to the list, the details at least 30 columns): drag
   the divider, or press `<`/`>` to move it and `=` to reset it; the palette and the key hints have them too.
+- Showcase: items have an optional due date. The table has a due column (red when overdue, dropped first when
+  narrow, sortable), the details panel says how far off it is and shows the due month on a tall screen, and the edit
+  dialog sets it with a `DateInput`. The app takes today's date, so tests and screenshots use a fixed one.
+- Showcase: items can have a due time beside the due date, set with a `TimeInput` in the edit dialog (a time without
+  a date is cleared on save, with a toast). The table shows `Dec 14 17:00`, an item is overdue once its date and time
+  have passed, and on the day the details panel says "in 3 h" or "2 h overdue". The app takes the current time
+  instead of today's date, so tests and screenshots use a fixed `DemoNow`.
+- Showcase: a due date filter. "Filter by due date…" (`f`, the menu and the palette) opens a dialog with a
+  `DateRangeInput` of at most 366 days; applying it shows only the items due in the range, in the list and the groups.
+  The status bar shows `due 2026-12-01 – 2026-12-31 · esc clears`, and Esc, a click there or "Clear due filter" (in the
+  menu and the palette while a filter is on) clears it. The due month under the details shades the range with
+  `Calendar.Range`, and an item edited out of the range leaves the list with a toast.
+
+### Fixed
+- `TextInputState.Clear()`, and `Set` with empty text (on `TextAreaState` too), left the cached `Text` string and
+  `Version` as they were, so `Text` still returned the old text.
 
 ## [0.1.0] - 2026-10-14
 

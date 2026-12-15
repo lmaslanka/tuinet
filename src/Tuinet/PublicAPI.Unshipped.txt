@@ -1,9 +1,159 @@
 #nullable enable
+Tuinet.Widgets.Calendar
+Tuinet.Widgets.Calendar.Calendar() -> void
+Tuinet.Widgets.Calendar.DisabledStyle.get -> Tuinet.Style
+Tuinet.Widgets.Calendar.DisabledStyle.init -> void
+Tuinet.Widgets.Calendar.FirstDayOfWeek.get -> System.DayOfWeek
+Tuinet.Widgets.Calendar.FirstDayOfWeek.init -> void
+Tuinet.Widgets.Calendar.Format.get -> System.Globalization.DateTimeFormatInfo!
+Tuinet.Widgets.Calendar.Format.init -> void
+Tuinet.Widgets.Calendar.HeaderStyle.get -> Tuinet.Style
+Tuinet.Widgets.Calendar.HeaderStyle.init -> void
+Tuinet.Widgets.Calendar.MaxDate.get -> System.DateOnly
+Tuinet.Widgets.Calendar.MaxDate.init -> void
+Tuinet.Widgets.Calendar.MinDate.get -> System.DateOnly
+Tuinet.Widgets.Calendar.MinDate.init -> void
+Tuinet.Widgets.Calendar.OutsideStyle.get -> Tuinet.Style
+Tuinet.Widgets.Calendar.OutsideStyle.init -> void
+Tuinet.Widgets.Calendar.Range.get -> Tuinet.Widgets.DateRange?
+Tuinet.Widgets.Calendar.Range.init -> void
+Tuinet.Widgets.Calendar.RangeStyle.get -> Tuinet.Style
+Tuinet.Widgets.Calendar.RangeStyle.init -> void
+Tuinet.Widgets.Calendar.Render(Tuinet.Rect area, Tuinet.CellBuffer! buffer, ref Tuinet.Widgets.CalendarState state) -> void
+Tuinet.Widgets.Calendar.SelectedStyle.get -> Tuinet.Style
+Tuinet.Widgets.Calendar.SelectedStyle.init -> void
+Tuinet.Widgets.Calendar.Style.get -> Tuinet.Style
+Tuinet.Widgets.Calendar.Style.init -> void
+Tuinet.Widgets.Calendar.Today.get -> System.DateOnly
+Tuinet.Widgets.Calendar.Today.init -> void
+Tuinet.Widgets.Calendar.TodayStyle.get -> Tuinet.Style
+Tuinet.Widgets.Calendar.TodayStyle.init -> void
+Tuinet.Widgets.Calendar.WeekdayStyle.get -> Tuinet.Style
+Tuinet.Widgets.Calendar.WeekdayStyle.init -> void
+Tuinet.Widgets.CalendarState
+Tuinet.Widgets.CalendarState.Area.get -> Tuinet.Rect
+Tuinet.Widgets.CalendarState.CalendarState() -> void
+Tuinet.Widgets.CalendarState.CalendarState(System.DateOnly selected) -> void
+Tuinet.Widgets.CalendarState.DayAt(int x, int y) -> System.DateOnly?
+Tuinet.Widgets.CalendarState.Handle(Tuinet.KeyEvent key) -> bool
+Tuinet.Widgets.CalendarState.HandleMouse(Tuinet.MouseEvent ev) -> bool
+Tuinet.Widgets.CalendarState.Month.get -> System.DateOnly
+Tuinet.Widgets.CalendarState.Month.set -> void
+Tuinet.Widgets.CalendarState.Months.get -> int
+Tuinet.Widgets.CalendarState.Months.set -> void
+Tuinet.Widgets.CalendarState.Selected.get -> System.DateOnly
+Tuinet.Widgets.CalendarState.Selected.set -> void
 Tuinet.Widgets.Corner
 Tuinet.Widgets.Corner.BottomLeft = 2 -> Tuinet.Widgets.Corner
 Tuinet.Widgets.Corner.BottomRight = 3 -> Tuinet.Widgets.Corner
 Tuinet.Widgets.Corner.TopLeft = 0 -> Tuinet.Widgets.Corner
 Tuinet.Widgets.Corner.TopRight = 1 -> Tuinet.Widgets.Corner
+Tuinet.Widgets.DateInput
+Tuinet.Widgets.DateInput.ButtonStyle.get -> Tuinet.Style
+Tuinet.Widgets.DateInput.ButtonStyle.init -> void
+Tuinet.Widgets.DateInput.Calendar.get -> Tuinet.Widgets.Calendar
+Tuinet.Widgets.DateInput.Calendar.init -> void
+Tuinet.Widgets.DateInput.DateInput() -> void
+Tuinet.Widgets.DateInput.Focused.get -> bool
+Tuinet.Widgets.DateInput.Focused.init -> void
+Tuinet.Widgets.DateInput.FocusedStyle.get -> Tuinet.Style
+Tuinet.Widgets.DateInput.FocusedStyle.init -> void
+Tuinet.Widgets.DateInput.InvalidStyle.get -> Tuinet.Style
+Tuinet.Widgets.DateInput.InvalidStyle.init -> void
+Tuinet.Widgets.DateInput.Placeholder.get -> System.ReadOnlySpan<char>
+Tuinet.Widgets.DateInput.Placeholder.init -> void
+Tuinet.Widgets.DateInput.PlaceholderStyle.get -> Tuinet.Style
+Tuinet.Widgets.DateInput.PlaceholderStyle.init -> void
+Tuinet.Widgets.DateInput.Popup.get -> Tuinet.Widgets.Popup
+Tuinet.Widgets.DateInput.Popup.init -> void
+Tuinet.Widgets.DateInput.Render(Tuinet.Rect area, Tuinet.CellBuffer! buffer, ref Tuinet.Widgets.DateInputState! state) -> void
+Tuinet.Widgets.DateInput.RenderPopup(Tuinet.Rect anchor, Tuinet.CellBuffer! buffer, ref Tuinet.Widgets.DateInputState! state) -> void
+Tuinet.Widgets.DateInput.SelectionStyle.get -> Tuinet.Style
+Tuinet.Widgets.DateInput.SelectionStyle.init -> void
+Tuinet.Widgets.DateInput.Style.get -> Tuinet.Style
+Tuinet.Widgets.DateInput.Style.init -> void
+Tuinet.Widgets.DateInputState
+Tuinet.Widgets.DateInputState.Area.get -> Tuinet.Rect
+Tuinet.Widgets.DateInputState.Button.get -> Tuinet.Rect
+Tuinet.Widgets.DateInputState.Calendar.get -> Tuinet.Widgets.CalendarState
+Tuinet.Widgets.DateInputState.Close() -> void
+Tuinet.Widgets.DateInputState.Commit() -> void
+Tuinet.Widgets.DateInputState.DateInputState(System.DateOnly? value, string! pattern = "yyyy-MM-dd", System.DateOnly minDate = default(System.DateOnly), System.DateOnly maxDate = default(System.DateOnly)) -> void
+Tuinet.Widgets.DateInputState.Handle(Tuinet.KeyEvent key) -> bool
+Tuinet.Widgets.DateInputState.HandleMouse(Tuinet.MouseEvent ev) -> bool
+Tuinet.Widgets.DateInputState.Insert(System.ReadOnlySpan<char> text) -> bool
+Tuinet.Widgets.DateInputState.IsOpen.get -> bool
+Tuinet.Widgets.DateInputState.IsValid.get -> bool
+Tuinet.Widgets.DateInputState.MaxDate.get -> System.DateOnly
+Tuinet.Widgets.DateInputState.MinDate.get -> System.DateOnly
+Tuinet.Widgets.DateInputState.Open() -> void
+Tuinet.Widgets.DateInputState.Pattern.get -> string!
+Tuinet.Widgets.DateInputState.Popup.get -> Tuinet.Rect
+Tuinet.Widgets.DateInputState.Text.get -> string!
+Tuinet.Widgets.DateInputState.Value.get -> System.DateOnly?
+Tuinet.Widgets.DateInputState.Value.set -> void
+Tuinet.Widgets.DateRange
+Tuinet.Widgets.DateRange.Contains(System.DateOnly day) -> bool
+Tuinet.Widgets.DateRange.DateRange() -> void
+Tuinet.Widgets.DateRange.DateRange(System.DateOnly Start, System.DateOnly End) -> void
+Tuinet.Widgets.DateRange.Days.get -> int
+Tuinet.Widgets.DateRange.Deconstruct(out System.DateOnly Start, out System.DateOnly End) -> void
+Tuinet.Widgets.DateRange.End.get -> System.DateOnly
+Tuinet.Widgets.DateRange.Equals(Tuinet.Widgets.DateRange other) -> bool
+Tuinet.Widgets.DateRange.Start.get -> System.DateOnly
+Tuinet.Widgets.DateRangeInput
+Tuinet.Widgets.DateRangeInput.ButtonStyle.get -> Tuinet.Style
+Tuinet.Widgets.DateRangeInput.ButtonStyle.init -> void
+Tuinet.Widgets.DateRangeInput.Calendar.get -> Tuinet.Widgets.Calendar
+Tuinet.Widgets.DateRangeInput.Calendar.init -> void
+Tuinet.Widgets.DateRangeInput.DateRangeInput() -> void
+Tuinet.Widgets.DateRangeInput.Focused.get -> bool
+Tuinet.Widgets.DateRangeInput.Focused.init -> void
+Tuinet.Widgets.DateRangeInput.FocusedStyle.get -> Tuinet.Style
+Tuinet.Widgets.DateRangeInput.FocusedStyle.init -> void
+Tuinet.Widgets.DateRangeInput.InvalidStyle.get -> Tuinet.Style
+Tuinet.Widgets.DateRangeInput.InvalidStyle.init -> void
+Tuinet.Widgets.DateRangeInput.Placeholder.get -> System.ReadOnlySpan<char>
+Tuinet.Widgets.DateRangeInput.Placeholder.init -> void
+Tuinet.Widgets.DateRangeInput.PlaceholderStyle.get -> Tuinet.Style
+Tuinet.Widgets.DateRangeInput.PlaceholderStyle.init -> void
+Tuinet.Widgets.DateRangeInput.Popup.get -> Tuinet.Widgets.Popup
+Tuinet.Widgets.DateRangeInput.Popup.init -> void
+Tuinet.Widgets.DateRangeInput.Render(Tuinet.Rect area, Tuinet.CellBuffer! buffer, ref Tuinet.Widgets.DateRangeInputState! state) -> void
+Tuinet.Widgets.DateRangeInput.RenderPopup(Tuinet.Rect anchor, Tuinet.CellBuffer! buffer, ref Tuinet.Widgets.DateRangeInputState! state) -> void
+Tuinet.Widgets.DateRangeInput.SelectionStyle.get -> Tuinet.Style
+Tuinet.Widgets.DateRangeInput.SelectionStyle.init -> void
+Tuinet.Widgets.DateRangeInput.Separator.get -> System.ReadOnlySpan<char>
+Tuinet.Widgets.DateRangeInput.Separator.init -> void
+Tuinet.Widgets.DateRangeInput.Style.get -> Tuinet.Style
+Tuinet.Widgets.DateRangeInput.Style.init -> void
+Tuinet.Widgets.DateRangeInputState
+Tuinet.Widgets.DateRangeInputState.Area.get -> Tuinet.Rect
+Tuinet.Widgets.DateRangeInputState.Button.get -> Tuinet.Rect
+Tuinet.Widgets.DateRangeInputState.Calendar.get -> Tuinet.Widgets.CalendarState
+Tuinet.Widgets.DateRangeInputState.Close() -> void
+Tuinet.Widgets.DateRangeInputState.Commit() -> void
+Tuinet.Widgets.DateRangeInputState.DateRangeInputState(Tuinet.Widgets.DateRange? value, string! pattern = "yyyy-MM-dd", System.DateOnly minDate = default(System.DateOnly), System.DateOnly maxDate = default(System.DateOnly), int maxDays = 0) -> void
+Tuinet.Widgets.DateRangeInputState.EndText.get -> string!
+Tuinet.Widgets.DateRangeInputState.Handle(Tuinet.KeyEvent key) -> bool
+Tuinet.Widgets.DateRangeInputState.HandleMouse(Tuinet.MouseEvent ev) -> bool
+Tuinet.Widgets.DateRangeInputState.Insert(System.ReadOnlySpan<char> text) -> bool
+Tuinet.Widgets.DateRangeInputState.IsOpen.get -> bool
+Tuinet.Widgets.DateRangeInputState.IsPicking.get -> bool
+Tuinet.Widgets.DateRangeInputState.IsValid.get -> bool
+Tuinet.Widgets.DateRangeInputState.MaxDate.get -> System.DateOnly
+Tuinet.Widgets.DateRangeInputState.MaxDays.get -> int
+Tuinet.Widgets.DateRangeInputState.MinDate.get -> System.DateOnly
+Tuinet.Widgets.DateRangeInputState.Open() -> void
+Tuinet.Widgets.DateRangeInputState.Part.get -> Tuinet.Widgets.DateRangePart
+Tuinet.Widgets.DateRangeInputState.Pattern.get -> string!
+Tuinet.Widgets.DateRangeInputState.Popup.get -> Tuinet.Rect
+Tuinet.Widgets.DateRangeInputState.StartText.get -> string!
+Tuinet.Widgets.DateRangeInputState.Value.get -> Tuinet.Widgets.DateRange?
+Tuinet.Widgets.DateRangeInputState.Value.set -> void
+Tuinet.Widgets.DateRangePart
+Tuinet.Widgets.DateRangePart.End = 1 -> Tuinet.Widgets.DateRangePart
+Tuinet.Widgets.DateRangePart.Start = 0 -> Tuinet.Widgets.DateRangePart
 Tuinet.Widgets.KeyHint
 Tuinet.Widgets.KeyHint.Action.get -> string!
 Tuinet.Widgets.KeyHint.Action.init -> void
@@ -168,6 +318,37 @@ Tuinet.Widgets.StatusBar.Right.init -> void
 Tuinet.Widgets.StatusBar.StatusBar() -> void
 Tuinet.Widgets.StatusBar.Style.get -> Tuinet.Style
 Tuinet.Widgets.StatusBar.Style.init -> void
+Tuinet.Widgets.TimeInput
+Tuinet.Widgets.TimeInput.Focused.get -> bool
+Tuinet.Widgets.TimeInput.Focused.init -> void
+Tuinet.Widgets.TimeInput.FocusedStyle.get -> Tuinet.Style
+Tuinet.Widgets.TimeInput.FocusedStyle.init -> void
+Tuinet.Widgets.TimeInput.InvalidStyle.get -> Tuinet.Style
+Tuinet.Widgets.TimeInput.InvalidStyle.init -> void
+Tuinet.Widgets.TimeInput.Placeholder.get -> System.ReadOnlySpan<char>
+Tuinet.Widgets.TimeInput.Placeholder.init -> void
+Tuinet.Widgets.TimeInput.PlaceholderStyle.get -> Tuinet.Style
+Tuinet.Widgets.TimeInput.PlaceholderStyle.init -> void
+Tuinet.Widgets.TimeInput.Render(Tuinet.Rect area, Tuinet.CellBuffer! buffer, ref Tuinet.Widgets.TimeInputState! state) -> void
+Tuinet.Widgets.TimeInput.SelectionStyle.get -> Tuinet.Style
+Tuinet.Widgets.TimeInput.SelectionStyle.init -> void
+Tuinet.Widgets.TimeInput.Style.get -> Tuinet.Style
+Tuinet.Widgets.TimeInput.Style.init -> void
+Tuinet.Widgets.TimeInput.TimeInput() -> void
+Tuinet.Widgets.TimeInputState
+Tuinet.Widgets.TimeInputState.Area.get -> Tuinet.Rect
+Tuinet.Widgets.TimeInputState.Commit() -> void
+Tuinet.Widgets.TimeInputState.Handle(Tuinet.KeyEvent key) -> bool
+Tuinet.Widgets.TimeInputState.HandleMouse(Tuinet.MouseEvent ev) -> bool
+Tuinet.Widgets.TimeInputState.Insert(System.ReadOnlySpan<char> text) -> bool
+Tuinet.Widgets.TimeInputState.IsValid.get -> bool
+Tuinet.Widgets.TimeInputState.Max.get -> System.TimeOnly
+Tuinet.Widgets.TimeInputState.Min.get -> System.TimeOnly
+Tuinet.Widgets.TimeInputState.Step.get -> int
+Tuinet.Widgets.TimeInputState.Text.get -> string!
+Tuinet.Widgets.TimeInputState.TimeInputState(System.TimeOnly? value, System.TimeOnly min = default(System.TimeOnly), System.TimeOnly max = default(System.TimeOnly), int step = 15) -> void
+Tuinet.Widgets.TimeInputState.Value.get -> System.TimeOnly?
+Tuinet.Widgets.TimeInputState.Value.set -> void
 Tuinet.Widgets.Toast
 Tuinet.Widgets.Toast.Deconstruct(out string! Message, out Tuinet.Widgets.ToastKind Kind, out long DueMs) -> void
 Tuinet.Widgets.Toast.DueMs.get -> long
@@ -220,12 +401,19 @@ Tuinet.Widgets.Toasts.Update(long nowMs) -> bool
 Tuinet.Widgets.Toasts.this[int index].get -> Tuinet.Widgets.Toast
 const Tuinet.Widgets.ToastStack.MaxLines = 3 -> int
 const Tuinet.Widgets.Toasts.DefaultDurationMs = 3000 -> int
+override Tuinet.Widgets.DateRange.GetHashCode() -> int
 override Tuinet.Widgets.KeyHint.GetHashCode() -> int
 override Tuinet.Widgets.Toast.GetHashCode() -> int
+static Tuinet.Widgets.Calendar.Size.get -> Tuinet.Size
+static Tuinet.Widgets.Calendar.SizeFor(int months) -> Tuinet.Size
+static Tuinet.Widgets.DateRange.operator !=(Tuinet.Widgets.DateRange left, Tuinet.Widgets.DateRange right) -> bool
+static Tuinet.Widgets.DateRange.operator ==(Tuinet.Widgets.DateRange left, Tuinet.Widgets.DateRange right) -> bool
 static Tuinet.Widgets.KeyHint.operator !=(Tuinet.Widgets.KeyHint left, Tuinet.Widgets.KeyHint right) -> bool
 static Tuinet.Widgets.KeyHint.operator ==(Tuinet.Widgets.KeyHint left, Tuinet.Widgets.KeyHint right) -> bool
 static Tuinet.Widgets.Toast.operator !=(Tuinet.Widgets.Toast left, Tuinet.Widgets.Toast right) -> bool
 static Tuinet.Widgets.Toast.operator ==(Tuinet.Widgets.Toast left, Tuinet.Widgets.Toast right) -> bool
+~override Tuinet.Widgets.DateRange.Equals(object obj) -> bool
+~override Tuinet.Widgets.DateRange.ToString() -> string
 ~override Tuinet.Widgets.KeyHint.Equals(object obj) -> bool
 ~override Tuinet.Widgets.KeyHint.ToString() -> string
 ~override Tuinet.Widgets.Toast.Equals(object obj) -> bool

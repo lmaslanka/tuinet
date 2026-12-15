@@ -19,6 +19,9 @@ internal static class Theme
     public static readonly Color Coral = Color.Hex(0xF87171);
     public static readonly Color Pink = Color.Hex(0xEC4899);
 
+    /// <summary>A dark blue under the days of a date range.</summary>
+    public static readonly Color Tint = Color.Hex(0x1E3A5F);
+
     public static readonly Style Screen = new(Text, Bg);
     public static readonly Style Dialog = new(Text, Panel);
     public static readonly Style Body = new(Text, default);

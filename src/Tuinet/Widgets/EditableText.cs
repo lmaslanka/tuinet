@@ -69,6 +69,9 @@ public abstract class EditableText
     public bool CanUndo => _history?.CanUndo == true;
     public bool CanRedo => _history?.CanRedo == true;
 
+    /// <summary>The undo steps that can be undone, so a widget made of several editors can tell which one an edit started a step in.</summary>
+    internal int UndoDepth => _history?.Applied ?? 0;
+
     /// <summary>Counts edits, so a widget can tell whether the layout it last rendered still holds.</summary>
     internal int Version { get; private set; }
 
@@ -86,6 +89,8 @@ public abstract class EditableText
         _lineCount = 1;
         _shiftFrom = 1;
         _shift = 0;
+        _text = null;   // the insert below is skipped for empty text, so drop the cached string here
+        Version++;
         _history?.Clear();
         Caret = Anchor = 0;
         InsertClean(text, EditKind.Other, record: false);
@@ -688,6 +693,7 @@ internal sealed class EditHistory
 
     public bool CanUndo => _applied > 0;
     public bool CanRedo => _applied < _count;
+    public int Applied => _applied;
 
     public void Clear()
     {
